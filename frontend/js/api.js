@@ -11,10 +11,12 @@
     const meta = document.querySelector('meta[name="api-base"]');
     if (meta && meta.content) return meta.content.replace(/\/+$/, '');
     if (window.ZBS_API_BASE) return String(window.ZBS_API_BASE).replace(/\/+$/, '');
-    if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+    // Local dev server (e.g. Live Server on :5500) talks to the API directly on :5000.
+    if ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port) {
       return 'http://localhost:5000/api';
     }
-    return 'https://api.zeroth.co.zm/api';
+    // Production / docker-compose: nginx proxies /api/ on the same origin.
+    return location.origin + '/api';
   })();
 
   const TOKEN_KEY = 'zbs_jwt';
@@ -72,14 +74,18 @@
 
   const Auth = {
     async register(payload) {
-      const r = await request('/auth/register', { method: 'POST', body: payload, auth: false });
+      // v3 API identifies accounts by a single `identifier` (email or phone).
+      const body = Object.assign({}, payload, {
+        identifier: payload.identifier || payload.email || payload.phone
+      });
+      const r = await request('/auth/register', { method: 'POST', body, auth: false });
       const token = r.token || r.accessToken || r.jwt;
       const user  = r.user  || r.data;
       if (token) { setToken(token); setUser(user); }
       return r;
     },
     async login(email, password) {
-      const r = await request('/auth/login', { method: 'POST', body: { email, password }, auth: false });
+      const r = await request('/auth/login', { method: 'POST', body: { identifier: email, password }, auth: false });
       const token = r.token || r.accessToken || r.jwt;
       const user  = r.user  || r.data;
       if (token) { setToken(token); setUser(user); }
@@ -140,31 +146,19 @@
     .then(h => console.log(`✅ Backend ${API_BASE} → ${h.database}`))
     .catch(err => console.warn(`⚠️ Backend unreachable at ${API_BASE}:`, err.message));
 })();
-// js/api.js — add to your existing API object
+// Login/register helpers used by the auth modal in app.js. They go through
+// API.Auth so requests use API_BASE and the access token is stored for later calls.
 window.ZBS_API = window.ZBS_API || {};
 
-window.ZBS_API.login = async function (payload) {
-  const res = await fetch('/api/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    return { success: false, message: err.message || 'Login failed' };
+async function zbsAuthCall(fn) {
+  try {
+    return await fn();
+  } catch (err) {
+    return { success: false, message: (err && err.message) || 'Request failed' };
   }
-  return res.json();
-};
+}
 
-window.ZBS_API.register = async function (payload) {
-  const res = await fetch('/api/auth/register', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    return { success: false, message: err.message || 'Registration failed' };
-  }
-  return res.json();
-};
+window.ZBS_API.login = (payload) => zbsAuthCall(() =>
+  window.API.Auth.login(payload.identifier || payload.email || payload.phone, payload.password));
+
+window.ZBS_API.register = (payload) => zbsAuthCall(() => window.API.Auth.register(payload));

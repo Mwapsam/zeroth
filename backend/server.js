@@ -5,7 +5,7 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 const path = require('path');
 
-const { connectDB } = require('./config/db');
+const { connectDB } = require('./config/database');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 const { generalLimiter } = require('./middleware/rateLimiter');
 const { ensureDir } = require('./middleware/upload');
@@ -66,6 +66,28 @@ app.use('/api/prohire', require('./routes/prohire'));
 app.use('/api/ai', require('./routes/ai'));
 app.use('/api/search', require('./routes/search'));
 
+/* ---------- Legacy endpoints (no v3 equivalent yet) ----------
+   These controllers share the v3 User / Wallet models via
+   utils/walletBridge.js and the v3 auth middleware. */
+const legacyRoutes = {
+  services: 'serviceRoutes',
+  applications: 'applicationRoutes',
+  payments: 'paymentRoutes',
+  hardware: 'hardwareRoutes',
+  contact: 'contactRoutes',
+  market: 'marketRoutes',
+  etf: 'etfRoutes',
+  bets: 'betRoutes',
+  consultation: 'consultationRoutes',
+  construction: 'constructionRoutes',
+  social: 'socialRoutes',
+  notifications: 'notificationRoutes',
+  messages: 'messageRoutes'
+};
+for (const [mount, file] of Object.entries(legacyRoutes)) {
+  app.use(`/api/${mount}`, require(`./routes/${file}`));
+}
+
 /* ---------- API index ---------- */
 app.get('/api', (req, res) => {
   res.json({
@@ -87,7 +109,8 @@ app.get('/api', (req, res) => {
       '/api/finance',
       '/api/prohire',
       '/api/ai',
-      '/api/search'
+      '/api/search',
+      ...Object.keys(legacyRoutes).map((m) => `/api/${m}`)
     ]
   });
 });
@@ -108,6 +131,11 @@ app.use(errorHandler);
 const PORT = Number(process.env.PORT || 5000);
 
 async function start() {
+  const missing = ['MONGODB_URI', 'JWT_SECRET', 'JWT_REFRESH_SECRET'].filter((k) => !process.env[k]);
+  if (missing.length) {
+    logger.error(`Missing required environment variables: ${missing.join(', ')} (see .env.example)`);
+    process.exit(1);
+  }
   try {
     await connectDB();
     const server = app.listen(PORT, () => logger.info(`Zeroth API listening on port ${PORT}`));

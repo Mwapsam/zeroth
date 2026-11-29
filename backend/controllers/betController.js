@@ -5,6 +5,18 @@ const { BetEvent, Bet } = require('../models/Bet');
 const User = require('../models/User');
 const Payment = require('../models/Payment');
 const { asyncHandler, paginate, generateRef } = require('../utils/helpers');
+const walletBridge = require('../utils/walletBridge');
+const { TX_TYPES } = require('../config/constants');
+
+/** Debits a stake; on failure sends a 400 and returns null. */
+async function takeStake(user, amount, description, res) {
+    try {
+        return await walletBridge.debit(user, amount, { type: TX_TYPES.PURCHASE, description });
+    } catch (err) {
+        res.status(400).json({ success: false, message: err.message });
+        return null;
+    }
+}
 
 /* ============================================================
    LIST EVENTS
@@ -52,15 +64,8 @@ exports.placeCompanyBet = asyncHandler(async (req, res) => {
     }
 
     const user = await User.findById(req.user._id);
-    if (user.wallet.balance < amount) {
-        return res.status(400).json({
-            success: false,
-            message: 'Insufficient wallet balance'
-        });
-    }
-
-    user.wallet.balance -= amount;
-    await user.save();
+    const wallet = await takeStake(user, amount, `Bet on ${event.eventName}`, res);
+    if (!wallet) return;
 
     const potentialPayout = +(amount * outcome.odds).toFixed(2);
 
@@ -90,7 +95,7 @@ exports.placeCompanyBet = asyncHandler(async (req, res) => {
 
     const betObj = bet.toObject();
     betObj.id = String(betObj._id);
-    res.status(201).json({ success: true, bet: betObj, wallet: user.wallet });
+    res.status(201).json({ success: true, bet: betObj, wallet: walletBridge.toLegacy(wallet) });
 });
 
 /* ============================================================
@@ -113,12 +118,6 @@ exports.placePvpBet = asyncHandler(async (req, res) => {
     }
 
     const user = await User.findById(req.user._id);
-    if (user.wallet.balance < amount) {
-        return res.status(400).json({
-            success: false,
-            message: 'Insufficient wallet balance'
-        });
-    }
 
     const match = await Bet.findOne({
         event: event._id,
@@ -129,8 +128,8 @@ exports.placePvpBet = asyncHandler(async (req, res) => {
         user: { $ne: user._id }
     });
 
-    user.wallet.balance -= amount;
-    await user.save();
+    const wallet = await takeStake(user, amount, `PvP bet on ${event.eventName}`, res);
+    if (!wallet) return;
 
     if (match) {
         match.status = 'matched';
@@ -144,7 +143,7 @@ exports.placePvpBet = asyncHandler(async (req, res) => {
             message: 'Matched with opponent!',
             bet: obj,
             role: 'opponent',
-            wallet: user.wallet
+            wallet: walletBridge.toLegacy(wallet)
         });
     }
 
@@ -165,7 +164,7 @@ exports.placePvpBet = asyncHandler(async (req, res) => {
         message: 'Waiting for opponent...',
         bet: obj,
         role: 'initiator',
-        wallet: user.wallet
+        wallet: walletBridge.toLegacy(wallet)
     });
 });
 
@@ -186,8 +185,9 @@ exports.cancelMatch = asyncHandler(async (req, res) => {
     bet.status = 'cancelled';
     await bet.save();
 
-    await User.findByIdAndUpdate(req.user._id, {
-        $inc: { 'wallet.balance': bet.stake }
+    await walletBridge.credit(req.user, bet.stake, {
+        type: TX_TYPES.REFUND,
+        description: `Refund of cancelled bet ${bet.reference}`
     });
 
     res.json({ success: true, message: 'Match cancelled and stake refunded' });
@@ -279,15 +279,8 @@ exports.createGameChallenge = asyncHandler(async (req, res) => {
     }
 
     const user = await User.findById(req.user._id);
-    if (user.wallet.balance < amount) {
-        return res.status(400).json({
-            success: false,
-            message: 'Insufficient wallet balance'
-        });
-    }
-
-    user.wallet.balance -= amount;
-    await user.save();
+    const wallet = await takeStake(user, amount, `Game challenge: ${gameType}`, res);
+    if (!wallet) return;
 
     const clientBase = (process.env.CLIENT_URL || '').split(',')[0].trim();
     const inviteLink = opponent === 'friend'
@@ -312,6 +305,6 @@ exports.createGameChallenge = asyncHandler(async (req, res) => {
         success: true,
         bet: obj,
         inviteLink,
-        wallet: user.wallet
+        wallet: walletBridge.toLegacy(wallet)
     });
 });

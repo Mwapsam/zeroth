@@ -7,12 +7,11 @@ const { requireAuth, requireRole } = require('../middleware/auth');
 
 /* Public list + read */
 router.get('/',      ctrl.list);
-router.get('/:id',   ctrl.getOne);
-
-/* Vendor/admin-only management */
+/* Vendor/admin-only management ('/mine' must precede '/:id') */
 router.get('/mine',
     requireAuth,
     ctrl.listMine);
+router.get('/:id',   ctrl.getOne);
 
 router.post('/',
     requireAuth, requireRole('vendor', 'admin'),

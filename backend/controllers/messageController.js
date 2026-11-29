@@ -55,7 +55,7 @@ exports.listConversations = asyncHandler(async (req, res) => {
         }
     }
     const others = await User.find({ _id: { $in: [...otherIds] } })
-        .select('name email avatar lastLoginAt');
+        .select('fullName email avatar lastLoginAt');
 
     const otherMap = new Map(others.map(u => [String(u._id), u.toPublic()]));
 
@@ -96,7 +96,7 @@ exports.getConversation = asyncHandler(async (req, res) => {
         return res.status(400).json({ success: false, message: 'Cannot message yourself' });
     }
 
-    const other = await User.findById(otherId).select('name email avatar lastLoginAt');
+    const other = await User.findById(otherId).select('fullName email avatar lastLoginAt');
     if (!other) {
         return res.status(404).json({ success: false, message: 'Recipient not found' });
     }
@@ -109,8 +109,8 @@ exports.getConversation = asyncHandler(async (req, res) => {
             .skip(skip)
             .limit(limit)
             .sort({ createdAt: -1 })
-            .populate('from', 'name email avatar')
-            .populate('to',   'name email avatar'),
+            .populate('from', 'fullName email avatar')
+            .populate('to',   'fullName email avatar'),
         Message.countDocuments({ conversationId })
     ]);
 
@@ -174,8 +174,8 @@ exports.send = asyncHandler(async (req, res) => {
         attachments: Array.isArray(attachments) ? attachments.slice(0, 10) : []
     });
 
-    await message.populate('from', 'name email avatar');
-    await message.populate('to',   'name email avatar');
+    await message.populate('from', 'fullName email avatar');
+    await message.populate('to',   'fullName email avatar');
 
     /* Real-time delivery — Socket.IO emits to both participants */
     try {

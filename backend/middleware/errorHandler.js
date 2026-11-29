@@ -169,3 +169,6 @@ exports.notFound = (req, res) => {
         code: 'NOT_FOUND'
     });
 };
+/* Wraps an async route handler so rejections reach errorHandler. */
+exports.asyncHandler = (fn) => (req, res, next) =>
+    Promise.resolve(fn(req, res, next)).catch(next);

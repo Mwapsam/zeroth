@@ -60,7 +60,7 @@ exports.list = asyncHandler(async (req, res) => {
    ============================================================ */
 exports.getOne = asyncHandler(async (req, res) => {
     const item = await HardwareItem.findById(req.params.id)
-        .populate('vendor', 'name email phone')
+        .populate('vendor', 'fullName email phone')
         .populate('shop', 'name location contact');
 
     if (!item) {

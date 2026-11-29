@@ -1,2 +1,7 @@
 # Let's Encrypt certificates and private keys
 certbot/
+
+# Secrets and personal documents (never commit)
+*connection string*.txt
+frontend/credentials/
+.env

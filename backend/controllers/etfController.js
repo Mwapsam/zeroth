@@ -5,6 +5,8 @@ const { ETFCompany, ETFExchange } = require('../models/ETF');
 const User = require('../models/User');
 const Payment = require('../models/Payment');
 const { asyncHandler, paginate, generateRef } = require('../utils/helpers');
+const walletBridge = require('../utils/walletBridge');
+const { TX_TYPES } = require('../config/constants');
 
 const COMMISSION_RATE = 0.015;
 
@@ -100,14 +102,16 @@ exports.buy = asyncHandler(async (req, res) => {
     const total = +(subtotal + commission).toFixed(4);
 
     const user = await User.findById(req.user._id);
-    if (user.wallet.balance < total) {
-        return res.status(400).json({
-            success: false,
-            message: 'Insufficient wallet balance'
+    let wallet;
+    try {
+        wallet = await walletBridge.debit(user, total, {
+            type: TX_TYPES.SHARE_PURCHASE,
+            description: `ETF buy ${qty} x ${company.symbol}`,
+            metadata: { symbol: company.symbol, shares: qty, price: company.price, commission }
         });
+    } catch (err) {
+        return res.status(400).json({ success: false, message: err.message });
     }
-
-    user.wallet.balance = +(user.wallet.balance - total).toFixed(4);
 
     const existing = user.etfHoldings.find((h) => h.symbol === company.symbol);
     if (existing) {
@@ -149,7 +153,7 @@ exports.buy = asyncHandler(async (req, res) => {
         message: 'Purchase complete',
         payment,
         holdings: user.etfHoldings,
-        wallet: user.wallet
+        wallet: walletBridge.toLegacy(wallet)
     });
 });
 
@@ -184,8 +188,12 @@ exports.sell = asyncHandler(async (req, res) => {
     if (holding.shares === 0) {
         user.etfHoldings = user.etfHoldings.filter((h) => h.symbol !== holding.symbol);
     }
-    user.wallet.balance = +(user.wallet.balance + net).toFixed(4);
     await user.save();
+    const wallet = await walletBridge.credit(user, net, {
+        type: TX_TYPES.SHARE_SALE,
+        description: `ETF sell ${qty} x ${holding.symbol}`,
+        metadata: { symbol: holding.symbol, shares: qty, price, commission }
+    });
 
     const payment = await Payment.create({
         user: user._id,
@@ -198,7 +206,7 @@ exports.sell = asyncHandler(async (req, res) => {
         metadata: { symbol: holding.symbol, shares: qty, price, commission }
     });
 
-    res.json({ success: true, message: 'Sale complete', payment, wallet: user.wallet });
+    res.json({ success: true, message: 'Sale complete', payment, wallet: walletBridge.toLegacy(wallet) });
 });
 
 /* ============================================================
@@ -245,6 +253,6 @@ exports.portfolio = asyncHandler(async (req, res) => {
                 : 0,
             count: holdings.length
         },
-        wallet: user.wallet
+        wallet: walletBridge.toLegacy(await walletBridge.getWallet(user))
     });
 });

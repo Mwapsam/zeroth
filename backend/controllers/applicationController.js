@@ -129,7 +129,7 @@ exports.listAll = asyncHandler(async (req, res) => {
     const [applications, total] = await Promise.all([
         Application.find(filter).skip(skip).limit(limit)
             .sort({ createdAt: -1 })
-            .populate('user', 'name email'),
+            .populate('user', 'fullName email'),
         Application.countDocuments(filter)
     ]);
 

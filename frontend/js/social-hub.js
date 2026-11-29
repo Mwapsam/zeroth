@@ -18,9 +18,9 @@
     const meta = document.querySelector('meta[name="api-base"]');
     if (meta && meta.content) return meta.content.replace(/\/+$/, '');
     if (window.ZBS_API_BASE) return String(window.ZBS_API_BASE).replace(/\/+$/, '');
-    return (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
+    return ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port)
       ? 'http://localhost:5000/api'
-      : 'https://api.zeroth.co.zm/api';
+      : location.origin + '/api';
   })();
 
   const SOCKET_BASE = API_BASE.replace(/\/api$/, '');

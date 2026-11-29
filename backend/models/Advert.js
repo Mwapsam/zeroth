@@ -1,37 +1,23 @@
 const mongoose = require('mongoose');
 
 const advertSchema = new mongoose.Schema(
-    {
-        advertiser: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-        title: { type: String, required: true, trim: true, maxlength: 200 },
-        text: { type: String, maxlength: 500 },
-        imageUrl: String,
-        linkUrl: String,
-
-        placement: {
-            type: String,
-            enum: ['banner', 'sidebar', 'popup', 'footer'],
-            default: 'banner'
-        },
-
-        startsAt: { type: Date, default: Date.now },
-        endsAt: Date,
-
-        impressions: { type: Number, default: 0 },
-        clicks: { type: Number, default: 0 },
-
-        price: { type: Number, default: 0 },
-        payment: { type: mongoose.Schema.Types.ObjectId, ref: 'Payment' },
-
-        status: {
-            type: String,
-            enum: ['pending', 'approved', 'active', 'expired', 'rejected'],
-            default: 'pending'
-        }
-    },
-    { timestamps: true }
+  {
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', index: true },
+    title: { type: String, required: true, maxlength: 120 },
+    category: { type: String, required: true, enum: ['services', 'products', 'events', 'jobs', 'other'] },
+    description: { type: String, required: true, maxlength: 500 },
+    price: { type: Number, min: 0, default: 0 },
+    contact: { type: String, required: true, maxlength: 40 },
+    location: { type: String, maxlength: 120 },
+    imageUrl: { type: String, maxlength: 500 },
+    tier: { type: String, enum: ['free', 'silver', 'gold'], default: 'free' },
+    status: { type: String, enum: ['pending', 'active', 'expired', 'rejected'], default: 'pending', index: true },
+    views: { type: Number, default: 0 },
+    expiresAt: { type: Date, index: true }
+  },
+  { timestamps: true }
 );
 
-advertSchema.index({ status: 1, placement: 1, startsAt: -1 });
+advertSchema.index({ status: 1, createdAt: -1 });
 
 module.exports = mongoose.model('Advert', advertSchema);

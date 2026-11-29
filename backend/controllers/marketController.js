@@ -8,7 +8,9 @@ const Shop = require('../models/Shop');
 const HardwareItem = require('../models/HardwareItem');
 const Order = require('../models/Order');
 const User = require('../models/User');
-const { signToken } = require('../config/passport');
+const { signAccess } = require('../utils/token');
+const { getWallet } = require('../utils/walletBridge');
+const { CURRENCIES } = require('../config/constants');
 const { asyncHandler, paginate, distanceKm } = require('../utils/helpers');
 
 /* ============================================================
@@ -59,7 +61,7 @@ exports.listShops = asyncHandler(async (req, res) => {
    GET SHOP
    ============================================================ */
 exports.getShop = asyncHandler(async (req, res) => {
-    const shop = await Shop.findById(req.params.id).populate('vendor', 'name email phone');
+    const shop = await Shop.findById(req.params.id).populate('vendor', 'fullName email phone');
     if (!shop) {
         return res.status(404).json({ success: false, message: 'Shop not found' });
     }
@@ -187,19 +189,21 @@ exports.vendorRegister = asyncHandler(async (req, res) => {
         return res.status(409).json({ success: false, message: 'Email already registered' });
     }
 
+    const cc = String(country || 'ZM').toUpperCase().slice(0, 2);
     const user = await User.create({
-        name,
+        fullName: name,
         email: String(email).toLowerCase(),
-        password,
-        phone: phone || '+260000000000',
-        country: country || 'ZM',
-        role: 'vendor',
-        isVerified: true
+        passwordHash: await User.hashPassword(password),
+        ...(phone && { phone }),
+        country: cc,
+        currency: (CURRENCIES[cc] && CURRENCIES[cc].code) || 'ZMW',
+        role: 'vendor'
     });
+    await getWallet(user);
 
     res.status(201).json({
         success: true,
-        token: signToken(user),
+        token: signAccess(user),
         user: user.toPublic()
     });
 });

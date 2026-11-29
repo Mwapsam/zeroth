@@ -140,3 +140,42 @@ exports.uploadFields  = (fields) => cleanupOnError(upload.fields(fields));
 exports.uploadNone    = () => cleanupOnError(upload.none());
 
 exports.cleanupOnError = cleanupOnError;
+/* ============================================================
+   v3 uploaders (used by routes/adverts, rentals, agriculture,
+   education, entertainment, prohire). Files land in
+   <UPLOAD_DIR>/{images,pdfs,media} and are served at /uploads.
+   ============================================================ */
+const { nanoid } = require('nanoid');
+
+function ensureDir(dir) {
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+}
+
+function makeUploader(subdir, allowed) {
+    const dir = path.join(UPLOAD_DIR, subdir);
+    ensureDir(dir);
+    const extRegex = new RegExp(`^\.(${allowed.source})$`, 'i');
+    const mimeRegex = new RegExp(`/(${allowed.source})$`, 'i');
+    return multer({
+        storage: multer.diskStorage({
+            destination: (_req, _file, cb) => cb(null, dir),
+            filename: (_req, file, cb) => {
+                const ext = path.extname(file.originalname).toLowerCase();
+                cb(null, `${Date.now()}-${nanoid(10)}${ext}`);
+            }
+        }),
+        limits: { fileSize: MAX_BYTES },
+        fileFilter: (_req, file, cb) => {
+            const ext = path.extname(file.originalname || '');
+            if (extRegex.test(ext) || mimeRegex.test(file.mimetype || '')) return cb(null, true);
+            const err = new Error(`File type not allowed: ${file.mimetype}`);
+            err.code = 'LIMIT_UNEXPECTED_FILE';
+            cb(err);
+        }
+    });
+}
+
+exports.ensureDir   = ensureDir;
+exports.imageUpload = makeUploader('images', /jpeg|jpg|png|webp|gif/);
+exports.pdfUpload   = makeUploader('pdfs', /pdf/);
+exports.mediaUpload = makeUploader('media', /jpeg|jpg|png|webp|mp4|mpeg|mp3|m4a|webm/);

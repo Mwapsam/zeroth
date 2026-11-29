@@ -2,8 +2,9 @@
    PAYMENT CONTROLLER
    ============================================================ */
 const Payment = require('../models/Payment');
-const User = require('../models/User');
 const { asyncHandler, paginate, generateRef } = require('../utils/helpers');
+const walletBridge = require('../utils/walletBridge');
+const { TX_TYPES } = require('../config/constants');
 
 /* ============================================================
    CREATE
@@ -32,22 +33,26 @@ exports.create = asyncHandler(async (req, res) => {
         paidAt: new Date()
     });
 
+    // NOTE: like /api/wallet/deposit, a top-up is credited immediately (demo mode).
+    // Wire a mobile-money provider + webhook before accepting real money.
     if (purpose === 'wallet-topup') {
-        await User.findByIdAndUpdate(req.user._id, {
-            $inc: { 'wallet.balance': amt }
+        await walletBridge.credit(req.user, amt, {
+            type: TX_TYPES.DEPOSIT,
+            description: `Wallet top-up via ${method || 'payment'}`,
+            metadata: { paymentRef: payment.reference }
         });
     } else if (method === 'wallet') {
-        const u = await User.findById(req.user._id);
-        if (u.wallet.balance < amt) {
+        try {
+            await walletBridge.debit(req.user, amt, {
+                type: TX_TYPES.PURCHASE,
+                description: purpose || 'Payment',
+                metadata: { paymentRef: payment.reference, relatedId }
+            });
+        } catch (err) {
             payment.status = 'failed';
             await payment.save();
-            return res.status(400).json({
-                success: false,
-                message: 'Insufficient wallet balance'
-            });
+            return res.status(400).json({ success: false, message: err.message });
         }
-        u.wallet.balance -= amt;
-        await u.save();
     }
 
     const obj = payment.toObject();
@@ -112,8 +117,8 @@ exports.wallet = asyncHandler(async (req, res) => {
         return res.status(401).json({ success: false, message: 'Not authenticated' });
     }
 
-    const u = await User.findById(req.user._id).select('wallet');
-    res.json({ success: true, wallet: u.wallet });
+    const wallet = await walletBridge.getWallet(req.user);
+    res.json({ success: true, wallet: walletBridge.toLegacy(wallet) });
 });
 
 /* ============================================================
@@ -132,8 +137,10 @@ exports.refund = asyncHandler(async (req, res) => {
     p.refundedAt = new Date();
     await p.save();
 
-    await User.findByIdAndUpdate(p.user, {
-        $inc: { 'wallet.balance': p.amount }
+    await walletBridge.credit(p.user, p.amount, {
+        type: TX_TYPES.REFUND,
+        description: `Refund of ${p.reference}`,
+        metadata: { paymentRef: p.reference }
     });
 
     res.json({ success: true, message: 'Refunded', payment: p });

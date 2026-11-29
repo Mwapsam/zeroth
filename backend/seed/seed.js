@@ -33,24 +33,27 @@ if (process.env.NODE_ENV === 'production') {
 
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
-const connectDB = require('./config/database');
-const { closeDB } = require('./config/database');
+const connectDB = require('../config/database');
+const { closeDB } = require('../config/database');
 
 /* ---- Models ---- */
-const User = require('./models/User');
-const Service = require('./models/Service');
-const Partner = require('./models/Partner');
-const { ETFCompany, ETFExchange } = require('./models/ETF');
-const { Consultant } = require('./models/Consultation');
-const { Institution, LibraryBook } = require('./models/Education');
+const User = require('../models/User');
+const Service = require('../models/Service');
+const Partner = require('../models/Partner');
+const { ETFCompany, ETFExchange } = require('../models/ETF');
+const { Consultant } = require('../models/Consultation');
+const Institution = require('../models/Institution'); // v3 schema (served by /api/education)
+const { LibraryBook } = require('../models/Education');
+const Wallet = require('../models/Wallet');
+const Transaction = require('../models/Transaction');
 const {
     ConstructionService,
     ConstructionCompany,
     Contractor
-} = require('./models/Construction');
-const { BetEvent } = require('./models/Bet');
-const Shop = require('./models/Shop');
-const Rental = require('./models/Rental');
+} = require('../models/Construction');
+const { BetEvent } = require('../models/Bet');
+const Shop = require('../models/Shop');
+const Rental = require('../models/Rental');
 
 /* ============================================================
    HELPERS
@@ -106,6 +109,8 @@ async function seedDatabase() {
             safeDelete(ETFExchange, 'ETFExchange'),
             safeDelete(Consultant, 'Consultant'),
             safeDelete(Institution, 'Institution'),
+            safeDelete(Wallet, 'Wallet'),
+            safeDelete(Transaction, 'Transaction'),
             safeDelete(LibraryBook, 'LibraryBook'),
             safeDelete(ConstructionService, 'ConstructionService'),
             safeDelete(ConstructionCompany, 'ConstructionCompany'),
@@ -135,19 +140,23 @@ async function seedDatabase() {
 
         const hashedUsers = await Promise.all(
             RAW_USERS.map(async (u) => ({
-                name: u.name,
+                fullName: u.name,
                 email: u.email,
-                password: await bcrypt.hash(u.password, 12),
+                passwordHash: await bcrypt.hash(u.password, 12),
                 phone: u.phone,
                 country: u.country,
-                role: u.role,
-                isVerified: u.isVerified,
-                wallet: { balance: 5000, currency: 'ZMW' }
+                currency: 'ZMW',
+                role: u.role
             }))
         );
 
         const users = await safeInsert(User, 'User', hashedUsers);
         if (users.length === 0) throw new Error('User seeding failed — cannot continue');
+
+        // Every demo account starts with K5,000 in its v3 wallet.
+        await safeInsert(Wallet, 'Wallet', users.map((u) => ({
+            user: u._id, currency: 'ZMW', balance: 5000
+        })));
 
         const vendor = users.find((u) => u.email === 'vendor@zeroth.com') || users[2];
         const landlord = users.find((u) => u.email === 'landlord@zeroth.com') || users[3];
@@ -221,7 +230,8 @@ async function seedDatabase() {
 
         const CATEGORIES = ['agricultural', 'brokerage', 'financial'];
         const partners = Array.from({ length: 30 }).map((_, i) => ({
-            slot: `AD${i + 1}`,
+            code: `AD${i + 1}`,
+            displayOrder: i + 1,
             name: `Partner ${i + 1}`,
             category: CATEGORIES[i % 3],
             description: `Strategic partner for growth #${i + 1}.`,
@@ -271,7 +281,7 @@ async function seedDatabase() {
             {
                 name: 'University of Zambia',
                 type: 'university',
-                location: { city: 'Lusaka', country: 'Zambia' },
+                location: 'Lusaka, Zambia',
                 description: 'Premier public university in Zambia.',
                 rating: 4.7,
                 established: 1966,
@@ -286,7 +296,7 @@ async function seedDatabase() {
             {
                 name: 'Copperbelt University',
                 type: 'university',
-                location: { city: 'Kitwe', country: 'Zambia' },
+                location: 'Kitwe, Zambia',
                 description: 'Leading technical university.',
                 rating: 4.6,
                 established: 1987,
@@ -295,7 +305,7 @@ async function seedDatabase() {
             {
                 name: 'Lusaka Business College',
                 type: 'college',
-                location: { city: 'Lusaka', country: 'Zambia' },
+                location: 'Lusaka, Zambia',
                 description: 'Business and IT programmes.',
                 rating: 4.3,
                 isActive: true
@@ -303,7 +313,7 @@ async function seedDatabase() {
             {
                 name: 'Mukuba Secondary School',
                 type: 'highschool',
-                location: { city: 'Ndola', country: 'Zambia' },
+                location: 'Ndola, Zambia',
                 description: 'Top-performing secondary school.',
                 rating: 4.5,
                 isActive: true

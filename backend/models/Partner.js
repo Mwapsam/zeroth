@@ -1,23 +1,21 @@
 const mongoose = require('mongoose');
 
 const partnerSchema = new mongoose.Schema(
-    {
-        slot: { type: String, required: true, unique: true },
-        name: { type: String, required: true, trim: true },
-        logo: String,
-        category: {
-            type: String,
-            enum: ['agricultural', 'brokerage', 'financial', 'technology',
-                   'construction', 'education', 'other'],
-            default: 'brokerage'
-        },
-        description: { type: String, maxlength: 1500 },
-        services: [{ type: String }],
-        contact: { phone: String, email: String, website: String },
-        meta: { type: mongoose.Schema.Types.Mixed },
-        isActive: { type: Boolean, default: true }
-    },
-    { timestamps: true }
+  {
+    code: { type: String, required: true, unique: true, index: true },
+    name: { type: String, required: true, maxlength: 150 },
+    logo: { type: String, default: 'images/partners/default.png' },
+    category: { type: String, enum: ['brokerage', 'financial', 'agricultural', 'technology', 'construction', 'education', 'other'], default: 'brokerage' },
+    description: { type: String, maxlength: 2000 },
+    services: [{ type: String, maxlength: 120 }],
+    contactEmail: String,
+    contactPhone: String,
+    website: String,
+    city: String,
+    isActive: { type: Boolean, default: true, index: true },
+    displayOrder: { type: Number, default: 0 }
+  },
+  { timestamps: true }
 );
 
 module.exports = mongoose.model('Partner', partnerSchema);
