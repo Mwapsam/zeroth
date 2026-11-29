@@ -88,8 +88,8 @@ const tutorRequestSchema = new mongoose.Schema(
 );
 
 module.exports = {
-    // v3 models/Institution.js owns this name; reuse it if already registered.
-    Institution: mongoose.models.Institution || mongoose.model('Institution', institutionSchema),
+    // The v3 model in ./Institution.js owns the 'Institution' name (served by /api/education).
+    Institution: require('./Institution'),
     LibraryBook: mongoose.model('LibraryBook', libraryBookSchema),
     TutorRequest: mongoose.model('TutorRequest', tutorRequestSchema)
 };
