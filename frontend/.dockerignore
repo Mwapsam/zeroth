@@ -1,0 +1,7 @@
+credentials
+files
+videos
+*.txt
+.gitignore*
+Dockerfile
+.dockerignore

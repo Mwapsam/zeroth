@@ -38,7 +38,7 @@
     /* ==============================================================
        STATE
        ============================================================== */
-    let modal, container;
+    let modal;
     let videoEl, canvasEl, stream;
     let detector = null;
     let usingZxing = false;
@@ -104,7 +104,7 @@
         flash.style.cssText =
             'position:absolute;inset:0;background:rgba(34,197,94,0.4);' +
             'pointer-events:none;transition:opacity .35s;z-index:5;';
-        (videoEl && videoEl.parentElement || container).appendChild(flash);
+        (videoEl && videoEl.parentElement || modal || document.body).appendChild(flash);
         requestAnimationFrame(() => { flash.style.opacity = '0'; });
         setTimeout(() => flash.remove(), 400);
     }

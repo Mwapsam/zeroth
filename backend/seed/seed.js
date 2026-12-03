@@ -30,9 +30,17 @@ if (process.env.NODE_ENV === 'production') {
     console.error('❌ seed.js must NOT run in production. Aborting.');
     process.exit(1);
 }
+// The seed DELETES every collection first: require an explicit opt-in.
+if (process.env.ALLOW_SEED !== 'true') {
+    console.error('❌ seed.js wipes the database. Re-run with ALLOW_SEED=true to confirm.');
+    process.exit(1);
+}
 
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+// Fresh random demo passwords on every run (printed once at the end).
+const randomPassword = () => crypto.randomBytes(9).toString('base64url');
 const connectDB = require('../config/database');
 const { closeDB } = require('../config/database');
 
@@ -153,12 +161,12 @@ async function seedDatabase() {
         console.log('👥 Creating users…');
 
         const RAW_USERS = [
-            { name: 'Admin User',      email: 'admin@zeroth.com',     password: 'admin123',    phone: '+260979052929', country: 'ZM', role: 'admin',    isVerified: true },
-            { name: 'Demo User',       email: 'demo@zeroth.com',      password: 'demo123',     phone: '+260971234567', country: 'ZM', role: 'user',     isVerified: true },
-            { name: 'ZBS Vendor',      email: 'vendor@zeroth.com',    password: 'vendor123',   phone: '+260971111111', country: 'ZM', role: 'vendor',   isVerified: true },
-            { name: 'ZBS Landlord',    email: 'landlord@zeroth.com',  password: 'landlord123', phone: '+260972222222', country: 'ZM', role: 'landlord', isVerified: true },
-            { name: 'Chanda Mwape',    email: 'chanda@zeroth.com',    password: 'chanda123',   phone: '+260971234000', country: 'ZM', role: 'user',     isVerified: true },
-            { name: 'Naledi Banda',    email: 'naledi@zeroth.com',    password: 'naledi123',   phone: '+260971234111', country: 'ZM', role: 'user',     isVerified: true }
+            { name: 'Admin User',      email: 'admin@zeroth.com',     password: randomPassword(),    phone: '+260979052929', country: 'ZM', role: 'admin',    isVerified: true },
+            { name: 'Demo User',       email: 'demo@zeroth.com',      password: randomPassword(),     phone: '+260971234567', country: 'ZM', role: 'user',     isVerified: true },
+            { name: 'ZBS Vendor',      email: 'vendor@zeroth.com',    password: randomPassword(),   phone: '+260971111111', country: 'ZM', role: 'vendor',   isVerified: true },
+            { name: 'ZBS Landlord',    email: 'landlord@zeroth.com',  password: randomPassword(), phone: '+260972222222', country: 'ZM', role: 'landlord', isVerified: true },
+            { name: 'Chanda Mwape',    email: 'chanda@zeroth.com',    password: randomPassword(),   phone: '+260971234000', country: 'ZM', role: 'user',     isVerified: true },
+            { name: 'Naledi Banda',    email: 'naledi@zeroth.com',    password: randomPassword(),   phone: '+260971234111', country: 'ZM', role: 'user',     isVerified: true }
         ];
 
         const hashedUsers = await Promise.all(
@@ -487,11 +495,8 @@ async function seedDatabase() {
         console.log('');
         console.log('✅ Seeding complete.');
         console.log('');
-        console.log('Login credentials:');
-        console.log('  admin     admin@zeroth.com     / admin123');
-        console.log('  user      demo@zeroth.com      / demo123');
-        console.log('  vendor    vendor@zeroth.com    / vendor123');
-        console.log('  landlord  landlord@zeroth.com  / landlord123');
+        console.log('Login credentials (random, shown once — store them now):');
+        RAW_USERS.forEach((u) => console.log(`  ${u.role.padEnd(9)} ${u.email.padEnd(22)} / ${u.password}`));
         console.log('');
 
         await closeDB();

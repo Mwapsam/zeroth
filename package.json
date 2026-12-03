@@ -1,0 +1,14 @@
+{
+  "name": "zeroth-business-solutions",
+  "private": true,
+  "description": "Repo-level tooling (lint). The API lives in backend/, the static site in frontend/.",
+  "scripts": {
+    "lint": "eslint backend frontend/js",
+    "test": "npm --prefix backend test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0"
+  }
+}

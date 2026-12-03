@@ -23,20 +23,31 @@ services:
     depends_on:
       mongo:
         condition: service_healthy
+    # /api/health pings MongoDB; nginx waits for this.
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5000/api/health >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
 
   web:
     build: ./frontend
     restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:-zerothzm.com}
     ports:
       - "80:80"
       - "443:443"
     volumes:
       - ./certbot/conf:/etc/letsencrypt:ro
       - ./certbot/www:/var/www/certbot:ro
-    # Reload every 6h so renewed certificates are picked up
+    # Reload every 6h so renewed certificates are picked up. The image's
+    # entrypoint renders the config first (self-signed until a certificate exists).
     command: /bin/sh -c 'while :; do sleep 6h & wait $${!}; nginx -s reload; done & exec nginx -g "daemon off;"'
     depends_on:
-      - api
+      api:
+        condition: service_healthy
 
   certbot:
     image: certbot/certbot:latest
@@ -44,7 +55,8 @@ services:
     volumes:
       - ./certbot/conf:/etc/letsencrypt
       - ./certbot/www:/var/www/certbot
-    # Renews certificates within 30 days of expiry; checks twice a day
+    # Renews certificates within 30 days of expiry; checks twice a day.
+    # The first certificate is issued by scripts/init-letsencrypt.sh.
     entrypoint: /bin/sh -c 'trap exit TERM; while :; do certbot renew --webroot -w /var/www/certbot --quiet; sleep 12h & wait $${!}; done'
 
 volumes:
