@@ -42,9 +42,10 @@ services:
     volumes:
       - ./certbot/conf:/etc/letsencrypt:ro
       - ./certbot/www:/var/www/certbot:ro
-    # Reload every 6h so renewed certificates are picked up. The image's
-    # entrypoint renders the config first (self-signed until a certificate exists).
-    command: /bin/sh -c 'while :; do sleep 6h & wait $${!}; nginx -s reload; done & exec nginx -g "daemon off;"'
+    # Reload every 6h so renewed certificates are picked up. nginx must start through
+    # /docker-entrypoint.sh: it runs docker-entrypoint.d/10-ssl-bootstrap.sh, which
+    # renders the site config. Started any other way, nginx has no config and listens on nothing.
+    command: /bin/sh -c 'while :; do sleep 6h & wait $${!}; nginx -s reload; done & exec /docker-entrypoint.sh nginx -g "daemon off;"'
     depends_on:
       api:
         condition: service_healthy
