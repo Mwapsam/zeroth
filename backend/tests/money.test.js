@@ -167,15 +167,74 @@ describe('market orders', () => {
     expect((await HardwareItem.findById(item._id)).stock).toBe(0);
   });
 
-  test('vendor registration requires admin approval', async () => {
+  test('vendor registration requires documents and admin approval', async () => {
+    const PNG = Buffer.from('89504e470d0a1a0a', 'hex');
     const u = await registerUser(app);
-    const r = await request(app).post('/api/market/vendor/register').set(auth(u)).send({ businessName: 'Shop' });
+    const noDocs = await request(app).post('/api/market/vendor/register').set(auth(u)).send({ businessName: 'Shop' });
+    expect(noDocs.status).toBe(400);
+
+    const r = await request(app).post('/api/market/vendor/register').set(auth(u))
+      .field('businessName', 'Shop').field('category', 'grocery')
+      .field('businessAddress', 'Plot 1, Cairo Rd, Lusaka').field('businessPhone', '+260970000000')
+      .field('lat', '-15.4').field('lng', '28.3')
+      .attach('passport', PNG, { filename: 'p.png', contentType: 'image/png' })
+      .attach('nrc', PNG, { filename: 'n.png', contentType: 'image/png' })
+      .attach('selfie', PNG, { filename: 's.png', contentType: 'image/png' });
     expect(r.status).toBe(202);
+    const again = await request(app).post('/api/market/vendor/register').set(auth(u)).send({ businessName: 'Shop' });
+    expect(again.status).toBe(409);
+
     const User = require('../models/User');
-    expect((await User.findById(u.user._id)).role).toBe('user');
+    const fresh = await User.findById(u.user._id);
+    expect(fresh.role).toBe('user');
+    // Documents are private: not under the public /uploads mount, admin-only through the API.
+    expect((await request(app).get(`/uploads/kyc/${fresh.vendorRequest.documents.nrc}`)).status).toBe(404);
+    expect((await request(app).get(`/api/market/vendor/${u.user._id}/documents/nrc`).set(auth(u))).status).toBe(403);
+    expect((await request(app).get(`/api/market/vendor/${u.user._id}/documents/nrc`).set(auth(admin))).status).toBe(200);
+    // /auth/me does not leak the application details.
+    const me = await request(app).get('/api/auth/me').set(auth(u));
+    expect(me.body.user.vendorRequest.documents).toBeUndefined();
+
     const ok = await request(app).post(`/api/market/vendor/${u.user._id}/approve`).set(auth(admin));
     expect(ok.status).toBe(200);
     expect((await User.findById(u.user._id)).role).toBe('vendor');
+    // The first shop comes from the application.
+    const Shop = require('../models/Shop');
+    const shop = await Shop.findOne({ vendor: u.user._id });
+    expect(shop && shop.location.city).toBe('Lusaka');
+  });
+
+  test('vendors edit and delete only their own products', async () => {
+    const User = require('../models/User');
+    const a = await registerUser(app);
+    const b = await registerUser(app);
+    await User.updateMany({ _id: { $in: [a.user._id, b.user._id] } }, { role: 'vendor' });
+
+    const shop = await request(app).post('/api/market').set(auth(a))
+      .send({ type: 'shop', name: 'A shop', category: 'grocery', address: 'Main St, Ndola', lat: -12.9, lng: 28.6 });
+    expect(shop.status).toBe(201);
+    expect(shop.body.shop.location.city).toBe('Ndola');
+
+    const foreign = await request(app).post('/api/market').set(auth(b))
+      .send({ type: 'product', shopId: shop.body.shop._id, name: 'X', price: 1, stock: 1 });
+    expect(foreign.status).toBe(403);
+
+    const p = await request(app).post('/api/market').set(auth(a))
+      .send({ type: 'product', shopId: shop.body.shop._id, name: 'Rice', price: 10, stock: 5 });
+    expect(p.status).toBe(201);
+    const pid = p.body.product._id;
+
+    expect((await request(app).patch(`/api/market/products/${pid}`).set(auth(b)).send({ price: 1 })).status).toBe(404);
+    expect((await request(app).patch(`/api/market/products/${pid}`).set(auth(a)).send({ price: -1 })).status).toBe(422);
+    const upd = await request(app).patch(`/api/market/products/${pid}`).set(auth(a)).send({ price: 12, stock: 3, vendor: b.user._id });
+    expect(upd.status).toBe(200);
+    expect(upd.body.product.price).toBe(12);
+    expect(String(upd.body.product.vendor)).toBe(String(a.user._id));
+
+    expect((await request(app).delete(`/api/market/products/${pid}`).set(auth(b))).status).toBe(404);
+    expect((await request(app).delete(`/api/market/products/${pid}`).set(auth(a))).status).toBe(200);
+    const list = await request(app).get('/api/market').query({ type: 'product', shopId: shop.body.shop._id });
+    expect(list.body.products.length).toBe(0);
   });
 });
 

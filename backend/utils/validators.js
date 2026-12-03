@@ -126,7 +126,8 @@ exports.applicationRules = [
         // Model enum (models/Application.js) plus the 'share' alias for 'share-purchase'.
         .isIn([
             'share-purchase', 'share', 'education', 'loan', 'partner', 'become-partner',
-            'rental', 'construction', 'consultation', 'tutor', 'permit', 'etf', 'market', 'other'
+            'rental', 'construction', 'consultation', 'tutor', 'permit', 'etf', 'market',
+            'prohire', 'prohire-booking', 'other'
         ])
         .withMessage('Unknown application type'),
 
@@ -138,23 +139,16 @@ exports.applicationRules = [
         .withMessage('applicantName (or firstName + surname) is required')
         .isLength({ max: 120 }),
 
-    // Either applicantEmail OR email
-    body('applicantEmail')
-        .if((v, { req }) => !req.body?.email)
-        .trim()
-        .isEmail()
-        .withMessage('applicantEmail (or email) is required')
-        .normalizeEmail(),
-
-    body('email').optional().trim().isEmail().normalizeEmail(),
-
-    // Either applicantPhone OR phone
-    body('applicantPhone')
-        .if((v, { req }) => !req.body?.phone)
-        .trim()
-        .notEmpty()
-        .withMessage('applicantPhone (or phone) is required')
-        .isLength({ max: 40 }),
+    // A way to reach the applicant: an email and/or a phone number.
+    body().custom((b) => {
+        const email = (b && (b.applicantEmail || b.email)) || '';
+        const phone = (b && (b.applicantPhone || b.phone)) || '';
+        if (!String(email).trim() && !String(phone).trim()) throw new Error('An email or phone number is required');
+        return true;
+    }),
+    body('applicantEmail').optional({ values: 'falsy' }).trim().isEmail().withMessage('applicantEmail must be a valid email').normalizeEmail(),
+    body('email').optional({ values: 'falsy' }).trim().isEmail().normalizeEmail(),
+    body('applicantPhone').optional({ values: 'falsy' }).trim().isLength({ max: 40 }),
 
     optionalString('phone', 40),
     optionalString('notes', 2000)

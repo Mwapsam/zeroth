@@ -60,27 +60,17 @@
                         </div>
                     `
                 },
+                // No card processor is connected yet, so card details are never
+                // collected: the server returns instructions for completing payment.
                 'card': {
                     label: 'Card Payment',
                     icon: '💳',
                     fields: `
                         <div class="form-group">
-                            <label for="payCardName">Cardholder Name</label>
-                            <input type="text" id="payCardName" name="cardName" placeholder="Name on card" required />
-                        </div>
-                        <div class="form-group">
-                            <label for="payCardNumber">Card Number</label>
-                            <input type="text" id="payCardNumber" name="cardNumber" placeholder="0000 0000 0000 0000" required inputmode="numeric" autocomplete="cc-number" />
-                        </div>
-                        <div class="payment-card-row">
-                            <div class="form-group">
-                                <label for="payCardExpiry">Expiry Date</label>
-                                <input type="text" id="payCardExpiry" name="cardExpiry" placeholder="MM/YY" required inputmode="numeric" autocomplete="cc-exp" />
-                            </div>
-                            <div class="form-group">
-                                <label for="payCardCvv">CVV</label>
-                                <input type="password" id="payCardCvv" name="cardCvv" placeholder="123" required inputmode="numeric" autocomplete="cc-csc" />
-                            </div>
+                            <small style="display:block;color:#64748b;font-size:0.8rem;">
+                                You will receive instructions to complete the card payment.
+                                Your order is confirmed once the payment is received.
+                            </small>
                         </div>
                     `
                 },
@@ -176,31 +166,61 @@
             this.payBtn.disabled = true;
             this.payBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
 
-            // Simulate API call
-            setTimeout(() => {
-                // Simulate a 90% success rate
-                const success = Math.random() < 0.9;
-                if (success) {
+            if (!window.API || !window.API.requireLogin('🔒 Please sign in to pay')) { this.reset(); return; }
+
+            // Map the UI method to the backend's method enum.
+            const key = selectedMethod.value;
+            const network = (form.querySelector('[name="network"]') || {}).value;
+            const phone = (form.querySelector('[name="phone"]') || {}).value;
+            const method = key === 'mobile-money' ? String(network || 'mtn').toLowerCase()
+                : key === 'bank-transfer' ? 'bank'
+                : key; // 'card' | 'wallet'
+            const details = {
+                amount: this.currentAmount,
+                description: this.currentDescription,
+                method,
+                currency: window.currencyManager ? window.currencyManager.getCurrencyCode() : 'ZMW'
+            };
+
+            // No real payment provider is connected yet: external payments are
+            // recorded as PENDING and credited only after an admin confirms them.
+            const call = this.mode === 'deposit'
+                ? window.API.wallet.deposit(this.currentAmount, method, phone)
+                : window.API.payments.pay({
+                    amount: this.currentAmount,
+                    method,
+                    purpose: this.purpose || 'order',
+                    relatedId: this.relatedId,
+                    metadata: { description: this.currentDescription, phone }
+                });
+
+            call.then((r) => {
+                const pending = !!(r.transaction ? r.transaction.status === 'pending' : r.payment && r.payment.status === 'pending');
+                const result = Object.assign({}, details, {
+                    pending,
+                    reference: (r.payment && r.payment.reference) || (r.transaction && r.transaction.reference),
+                    payment: r.payment, transaction: r.transaction, instructions: r.instructions
+                });
+                if (pending) {
+                    this.showFeedback((r.instructions || 'Payment recorded.') + ' It will be confirmed shortly.', 'success');
+                    setTimeout(() => {
+                        const cb = this.onPending || this.onSuccess;
+                        if (cb) cb(result);
+                        this.close();
+                    }, 2500);
+                } else {
                     this.showFeedback('Payment successful!', 'success');
                     setTimeout(() => {
-                        if (this.onSuccess) {
-                            this.onSuccess({
-                                amount: this.currentAmount,
-                                description: this.currentDescription,
-                                method: selectedMethod.value,
-                                currency: window.currencyManager ? window.currencyManager.getCurrencyCode() : 'ZMW'
-                            });
-                        }
+                        if (this.onSuccess) this.onSuccess(result);
                         this.close();
-                    }, 1500);
-                } else {
-                    this.showFeedback('Payment failed. Please try again.', 'error');
-                    if (this.onFailure) {
-                        this.onFailure(new Error('Payment declined'));
-                    }
-                    this.reset();
+                    }, 1200);
                 }
-            }, 2000);
+                if (window.wallet && typeof window.wallet.sync === 'function') window.wallet.sync();
+            }).catch((err) => {
+                this.showFeedback(window.API.errorMessage(err, 'Payment failed. Please try again.'), 'error');
+                if (this.onFailure) this.onFailure(err);
+                this.reset();
+            });
         },
 
         showFeedback: function (message, type) {
@@ -225,6 +245,9 @@
          * @param {string} options.description - A description of the payment.
          * @param {function} options.onSuccess - Callback function to run on successful payment.
          * @param {function} [options.onFailure] - Optional callback for failed payments.
+         * @param {function} [options.onPending] - Called when the payment is recorded but awaits confirmation.
+         * @param {string} [options.mode] - 'deposit' for wallet top-ups, otherwise 'payment'.
+         * @param {string} [options.purpose] - Backend payment purpose (order, rental, consultation, ...).
          */
         open: function (options) {
             if (!this.modal) this.init(); // Initialize on first open
@@ -232,6 +255,12 @@
             this.currentDescription = options.description || 'For your order';
             this.onSuccess = options.onSuccess;
             this.onFailure = options.onFailure;
+            // onPending(details): called when the payment is recorded but awaits confirmation.
+            this.onPending = options.onPending;
+            // mode 'deposit' tops up the wallet; otherwise a payment for `purpose`.
+            this.mode = options.mode || 'payment';
+            this.purpose = options.purpose || 'order';
+            this.relatedId = options.relatedId;
 
             this.descEl.textContent = this.currentDescription;
             this.updateCurrency();

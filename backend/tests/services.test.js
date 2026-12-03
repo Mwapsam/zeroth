@@ -331,3 +331,45 @@ describe('social + applications', () => {
     expect(await Notification.countDocuments({ user: u.user._id, category: 'application' })).toBe(1);
   });
 });
+
+describe('prohire', () => {
+  test('apply stores documents privately; booking requests are applications', async () => {
+    const u = await registerUser(app);
+    const r = await request(app).post('/api/prohire/apply').set(auth(u))
+      .field('fullName', 'Jane Pro').field('phone', '+260971111111').field('category', 'plumber')
+      .field('occasions', 'weddings').field('occasions', 'funerals')
+      .attach('id', PNG, { filename: 'id.png', contentType: 'image/png' })
+      .attach('certificate', PDF, { filename: 'c.pdf', contentType: 'application/pdf' });
+    expect(r.status).toBe(201);
+    expect(r.body.reference).toMatch(/^PROH-/);
+    const Application = require('../models/Application');
+    const app1 = await Application.findById(r.body.application._id);
+    expect(app1.data.documents.id).toBeTruthy();
+    expect(app1.data.occasions).toEqual(['weddings', 'funerals']);
+    expect((await request(app).get(`/uploads/kyc/${app1.data.documents.id}`)).status).toBe(404);
+
+    const bad = await request(app).post('/api/prohire/apply').field('fullName', 'X');
+    expect(bad.status).toBe(422);
+
+    const listing = await request(app).post('/api/prohire').set(auth(u))
+      .send({ title: 'Jane Pro', category: 'plumber', specialty: 'Pipes', price: 100, unit: 'hour', city: 'lusaka', lat: -15.4, lng: 28.3 });
+    expect(listing.status).toBe(201);
+    expect(listing.body.item.specialty).toBe('Pipes');
+
+    const book = await request(app).post('/api/applications').set(auth(u))
+      .send({ type: 'prohire-booking', applicantName: 'Client', applicantPhone: '+260972222222', data: { proId: listing.body.item._id } });
+    expect(book.status).toBe(201);
+  });
+});
+
+describe('rentals image link', () => {
+  test('an https image link is kept when no file is uploaded; other schemes are dropped', async () => {
+    const u = await registerUser(app);
+    const base = { title: 'Flat', address: '1 Road', city: 'Lusaka', rent: 100, contactPhone: '+260970000000' };
+    const ok = await request(app).post('/api/rentals').set(auth(u)).send({ ...base, imageUrl: 'https://example.com/a.jpg' });
+    expect(ok.status).toBe(201);
+    expect(ok.body.item.images).toEqual(['https://example.com/a.jpg']);
+    const js = await request(app).post('/api/rentals').set(auth(u)).send({ ...base, imageUrl: 'javascript:alert(1)' });
+    expect(js.body.item.images).toEqual([]);
+  });
+});

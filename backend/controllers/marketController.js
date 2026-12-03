@@ -11,8 +11,17 @@ const User = require('../models/User');
 const walletBridge = require('../utils/walletBridge');
 const notify = require('../utils/notify');
 const escapeRegex = require('../utils/escapeRegex');
+const fs = require('fs');
+const path = require('path');
+const { UPLOAD_DIR, KYC_DOCS } = require('../middleware/upload');
 
 const SHOP_FIELDS = ['name', 'category', 'description', 'image', 'location', 'contact'];
+const SHOP_CATEGORIES = ['grocery', 'agriculture', 'electronics', 'fashion', 'hardware', 'pharmacy', 'services', 'other'];
+/* "Plot 12, Cairo Rd, Lusaka" -> "Lusaka" */
+const cityFrom = (address) => {
+    const parts = String(address || '').split(',').map((x) => x.trim()).filter(Boolean);
+    return parts.length ? parts[parts.length - 1].slice(0, 80) : 'Unspecified';
+};
 const pick = (obj, keys) =>
     keys.reduce((out, k) => (obj[k] !== undefined ? { ...out, [k]: obj[k] } : out), {});
 const { asyncHandler, paginate, distanceKm } = require('../utils/helpers');
@@ -101,14 +110,21 @@ exports.createShop = asyncHandler(async (req, res) => {
         isActive: true
     };
 
-    /* Frontend sends `{ category, address, lat, lng, description }` */
-    if (!payload.location && (body.address || body.lat || body.lng)) {
+    /* Frontend sends `{ category, address, city, lat, lng, description }` */
+    if (!payload.location || typeof payload.location !== 'object') {
         payload.location = {
-            address: body.address || '',
-            lat: body.lat != null ? Number(body.lat) : null,
-            lng: body.lng != null ? Number(body.lng) : null
+            address: String(body.address || '').trim(),
+            city: String(body.city || '').trim() || cityFrom(body.address),
+            lat: Number(body.lat),
+            lng: Number(body.lng)
         };
     }
+    const loc = payload.location;
+    if (!loc.address || !Number.isFinite(Number(loc.lat)) || !Number.isFinite(Number(loc.lng))) {
+        return res.status(400).json({ success: false, message: 'Shop address, latitude and longitude are required' });
+    }
+    if (!loc.city) loc.city = cityFrom(loc.address);
+    if (!SHOP_CATEGORIES.includes(payload.category)) payload.category = 'other';
 
     const shop = await Shop.create(payload);
 
@@ -147,10 +163,9 @@ exports.deleteShop = asyncHandler(async (req, res) => {
         return res.status(401).json({ success: false, message: 'Not authenticated' });
     }
 
-    const shop = await Shop.findOneAndDelete({
-        _id: req.params.id,
-        vendor: req.user._id
-    });
+    const filter = { _id: req.params.id };
+    if (req.user.role !== 'admin') filter.vendor = req.user._id;
+    const shop = await Shop.findOneAndDelete(filter);
 
     if (!shop) {
         return res.status(404).json({ success: false, message: 'Not found or not yours' });
@@ -189,13 +204,54 @@ exports.vendorRegister = asyncHandler(async (req, res) => {
     if (req.user.role === 'vendor' || req.user.role === 'admin') {
         return res.json({ success: true, message: 'Already a vendor', user: req.user.toPublic() });
     }
-    const businessName = String((req.body && (req.body.businessName || req.body.name)) || '').trim().slice(0, 160);
+    const body = req.body || {};
+    const files = req.files || {};
+    const discard = () => Object.values(files).flat().forEach((f) => fs.promises.unlink(f.path).catch(() => {}));
+    const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
+
+    const businessName = str(body.businessName || body.name, 160);
     if (!businessName) {
+        discard();
         return res.status(400).json({ success: false, message: 'businessName is required' });
     }
-    req.user.vendorRequest = { status: 'pending', businessName, requestedAt: new Date() };
+    if (req.user.vendorRequest && req.user.vendorRequest.status === 'pending') {
+        discard();
+        return res.status(409).json({ success: false, message: 'Your vendor application is already under review' });
+    }
+    const missing = ['passport', 'nrc', 'selfie'].filter((k) => !(files[k] && files[k][0]));
+    if (missing.length) {
+        discard();
+        return res.status(400).json({ success: false, message: `Required documents missing: ${missing.join(', ')}` });
+    }
+    const documents = {};
+    KYC_DOCS.forEach((k) => { if (files[k] && files[k][0]) documents[k] = path.basename(files[k][0].path); });
+    const num = (v) => (v === undefined || v === '' || !Number.isFinite(Number(v)) ? undefined : Number(v));
+
+    req.user.vendorRequest = {
+        status: 'pending',
+        businessName,
+        category: str(body.category, 40),
+        address: str(body.address || body.businessAddress, 300),
+        phone: str(body.phone || body.businessPhone, 40),
+        email: str(body.email || body.businessEmail, 150),
+        lat: num(body.lat),
+        lng: num(body.lng),
+        description: str(body.description, 800),
+        nextOfKin: {
+            name: str(body.kinName, 120), phone: str(body.kinPhone, 40),
+            address: str(body.kinAddress, 300), relationship: str(body.kinRelationship, 40)
+        },
+        payout: { method: str(body.payoutMethod, 40), number: str(body.payoutNumber, 60) },
+        commission: num(body.commission),
+        documents,
+        requestedAt: new Date()
+    };
     await req.user.save();
-    res.status(202).json({ success: true, message: 'Vendor application submitted for review', vendorRequest: req.user.vendorRequest });
+    res.status(202).json({
+        success: true,
+        message: 'Vendor application submitted for review',
+        vendorRequest: { status: 'pending', businessName, requestedAt: req.user.vendorRequest.requestedAt }
+    });
 });
 
 /* Admin: approve / reject a vendor application */
@@ -207,6 +263,19 @@ exports.reviewVendor = asyncHandler(async (req, res) => {
     user.vendorRequest.reviewedAt = new Date();
     if (approve && user.role === 'user') user.role = 'vendor';
     await user.save();
+    // An approved vendor gets their first shop from the application, when it has a location.
+    const vr = user.vendorRequest;
+    if (approve && vr.address && Number.isFinite(vr.lat) && Number.isFinite(vr.lng)
+        && !(await Shop.exists({ vendor: user._id }))) {
+        await Shop.create({
+            vendor: user._id,
+            name: vr.businessName,
+            category: SHOP_CATEGORIES.includes(vr.category) ? vr.category : 'other',
+            description: vr.description,
+            location: { address: vr.address, city: cityFrom(vr.address), lat: vr.lat, lng: vr.lng },
+            contact: { phone: vr.phone, email: vr.email }
+        }).catch(() => null);
+    }
     await notify(user._id, {
         title: 'Vendor application',
         message: `Your vendor application was ${user.vendorRequest.status}.`,
@@ -447,16 +516,25 @@ async function createProductHandler(req, res) {
     }
 
     const body = req.body || {};
+    const shopId = body.shopId || body.shop;
+    if (shopId) {
+        const shopFilter = { _id: shopId };
+        if (req.user.role !== 'admin') shopFilter.vendor = req.user._id;
+        const owned = await Shop.exists(shopFilter).catch(() => null);
+        if (!owned) {
+            return res.status(403).json({ success: false, message: 'You can only add products to your own shop' });
+        }
+    }
     const product = await HardwareItem.create({
         vendor: req.user._id,
-        shop: body.shopId || body.shop,
+        shop: shopId,
         listingType: 'market',
         name: body.name,
         description: body.description || '',
-        category: body.category || '',
+        category: String(body.category || '').trim() || 'general',
         price: Number(body.price) || 0,
-        stock: Number(body.stock || body.quantity) || 0,
-        unit: body.unit || '',
+        stock: Math.max(0, parseInt(body.stock ?? body.quantity, 10) || 0),
+        unit: String(body.unit || '').trim() || 'pc',
         isActive: true
     });
 
@@ -512,3 +590,68 @@ async function listProductsHandler(req, res) {
         })
     });
 }
+
+/* ============================================================
+   PRODUCTS — PATCH / DELETE /api/market/products/:id
+   Only the vendor who listed the product (or an admin).
+   ============================================================ */
+const PRODUCT_FIELDS = ['name', 'description', 'category', 'unit'];
+
+function productFilter(req) {
+    const filter = { _id: req.params.id, listingType: 'market' };
+    if (req.user.role !== 'admin') filter.vendor = req.user._id;
+    return filter;
+}
+
+exports.updateProduct = asyncHandler(async (req, res) => {
+    const body = req.body || {};
+    const set = pick(body, PRODUCT_FIELDS);
+    if (body.price !== undefined) {
+        const price = Number(body.price);
+        if (!Number.isFinite(price) || price < 0) {
+            return res.status(422).json({ success: false, message: 'price must be a number >= 0' });
+        }
+        set.price = price;
+    }
+    if (body.stock !== undefined) {
+        const stock = parseInt(body.stock, 10);
+        if (!Number.isInteger(stock) || stock < 0) {
+            return res.status(422).json({ success: false, message: 'stock must be a whole number >= 0' });
+        }
+        set.stock = stock;
+    }
+    const product = await HardwareItem.findOneAndUpdate(
+        productFilter(req), { $set: set }, { new: true, runValidators: true }
+    );
+    if (!product) {
+        return res.status(404).json({ success: false, message: 'Not found or not yours' });
+    }
+    const obj = product.toObject();
+    obj.id = String(obj._id);
+    res.json({ success: true, product: obj });
+});
+
+exports.deleteProduct = asyncHandler(async (req, res) => {
+    // Soft delete: past orders keep referencing the item.
+    const product = await HardwareItem.findOneAndUpdate(
+        productFilter(req), { $set: { isActive: false } }, { new: true }
+    );
+    if (!product) {
+        return res.status(404).json({ success: false, message: 'Not found or not yours' });
+    }
+    res.json({ success: true, message: 'Deleted' });
+});
+
+/* Admin: read one identity document of a vendor application. */
+exports.vendorDocument = asyncHandler(async (req, res) => {
+    if (!KYC_DOCS.includes(req.params.doc)) {
+        return res.status(404).json({ success: false, message: 'Unknown document' });
+    }
+    const user = await User.findById(req.params.userId).select('vendorRequest').catch(() => null);
+    const name = user && user.vendorRequest && user.vendorRequest.documents
+        && user.vendorRequest.documents[req.params.doc];
+    if (!name) return res.status(404).json({ success: false, message: 'Document not found' });
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.sendFile(path.join(UPLOAD_DIR, 'kyc', path.basename(name)));
+});

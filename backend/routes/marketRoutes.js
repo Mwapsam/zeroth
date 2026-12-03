@@ -8,6 +8,7 @@
 const router = require('express').Router();
 const ctrl = require('../controllers/marketController');
 const { requireAuth, optionalAuth, requireRole } = require('../middleware/auth');
+const { kycUpload, KYC_DOCS } = require('../middleware/upload');
 
 /* Dispatcher (GET/POST /api/market?type=...) */
 router.get('/',  ctrl.list);
@@ -31,8 +32,15 @@ router.delete('/shops/:id',
     requireAuth, requireRole('vendor', 'admin'),
     ctrl.deleteShop);
 
+/* ---- Products (owner or admin) ---- */
+router.patch('/products/:id',  requireAuth, ctrl.updateProduct);
+router.delete('/products/:id', requireAuth, ctrl.deleteProduct);
+
 /* Vendor registration */
-router.post('/vendor/register', requireAuth, ctrl.vendorRegister);
+router.post('/vendor/register', requireAuth,
+    kycUpload.fields(KYC_DOCS.map((name) => ({ name, maxCount: 1 }))),
+    ctrl.vendorRegister);
+router.get('/vendor/:userId/documents/:doc', requireAuth, requireRole('admin'), ctrl.vendorDocument);
 router.get('/vendor/requests', requireAuth, requireRole('admin'), ctrl.listVendorRequests);
 router.post('/vendor/:userId/:action(approve|reject)', requireAuth, requireRole('admin'), ctrl.reviewVendor);
 

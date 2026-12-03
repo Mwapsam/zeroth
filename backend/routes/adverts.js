@@ -63,7 +63,8 @@ router.post(
     const tierMeta = ADVERT_TIERS[tier];
 
     // Optional image (file or base64 payload or URL)
-    let imageUrl = b.imageUrl || null;
+    const link = String(b.imageUrl || '').trim();
+    let imageUrl = /^https:\/\/\S+$/.test(link) || /^\/uploads\/images\/[\w.-]+$/.test(link) ? link : null;
     if (req.file) imageUrl = `/uploads/images/${path.basename(req.file.path)}`;
     else if (b.imageData && typeof b.imageData === 'string' && b.imageData.startsWith('data:image')) {
       // If base64 too large, we skip; expect client to send via file upload instead.

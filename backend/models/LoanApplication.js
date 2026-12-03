@@ -6,6 +6,12 @@ const loanSchema = new mongoose.Schema(
     amount: { type: Number, required: true, min: 1 },
     termMonths: { type: Number, required: true, min: 1, max: 120 },
     purpose: { type: String, maxlength: 300 },
+    // Applicant details from the loan form (KYC is checked by staff on review).
+    applicant: {
+      loanType: String, currency: String, surname: String, firstName: String, otherNames: String,
+      idNumber: String, nationality: String, phone: String, address: String,
+      employer: String, bankName: String, bankBranch: String
+    },
     interestRate: { type: Number, required: true },
     monthlyPayment: Number,
     status: {

@@ -56,6 +56,11 @@ router.post(
     // The rate is set by the lender, never by the applicant.
     const interestRate = LOAN_INTEREST_RATE;
     const { amount, termMonths, purpose } = req.body;
+    const src = req.body.applicant && typeof req.body.applicant === 'object' ? req.body.applicant : {};
+    const applicant = {};
+    ['loanType', 'currency', 'surname', 'firstName', 'otherNames', 'idNumber', 'nationality', 'phone', 'address', 'employer', 'bankName', 'bankBranch'].forEach((k) => {
+      if (src[k] !== undefined && src[k] !== null) applicant[k] = String(src[k]).trim().slice(0, 160);
+    });
     const payment = monthlyPayment(Number(amount), Number(interestRate), Number(termMonths));
     const app = await LoanApplication.create({
       user: req.user._id,
@@ -63,7 +68,8 @@ router.post(
       termMonths: Number(termMonths),
       interestRate: Number(interestRate),
       monthlyPayment: Math.round(payment * 100) / 100,
-      purpose
+      purpose,
+      applicant
     });
     res.status(201).json({ success: true, application: app });
   })

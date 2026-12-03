@@ -20,7 +20,6 @@
 
     <!-- 1. CORE -->
     <link rel="stylesheet" href="css/style.css" />
-    <link rel="stylesheet" href="css/buttons-responsive.css" />
     <link rel="stylesheet" href="css/login.css" />
     <link rel="stylesheet" href="css/mobile-tablet.css" />
     <!-- 2. FEATURE / HUB STYLESHEETS -->
@@ -34,13 +33,9 @@
     <link rel="stylesheet" href="css/etf-hub.css" />
     <link rel="stylesheet" href="css/bet-hub.css" />
     <link rel="stylesheet" href="css/agriculture-hub.css" />
-    <link rel="stylesheet" href="css/agriculture-hub-images.css" />
     <link rel="stylesheet" href="css/advert-hub.css" />
     <link rel="stylesheet" href="css/construction-hub.css" />
     <link rel="stylesheet" href="css/social-hub.css" />
-
-    <!-- 3. HEADER NAV + RIGHT ADVERT RAIL (external) -->
-    <link rel="stylesheet" href="css/header-nav-adverts.css" />
 
     <!-- 3b. PROHIRE HUB -->
     <link rel="stylesheet" href="css/prohire-hub.css" />
@@ -57,8 +52,8 @@
     <!-- 4. ENHANCEMENTS — must be loaded last -->
     <link rel="stylesheet" href="css/enhancements.css" />
     <link rel="stylesheet" href="css/my-shares.css" />
-    <link rel="icon" href="images/favicon.ico" type="image/x-icon" />
-    <link rel="stylesheet" href="css/hubs-responsive-extension.css" />
+    <link rel="icon" href="images/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="css/hubs-responsive-resize-extension.css" />
 </head>
 
 <body>
@@ -3337,10 +3332,9 @@
                  data-panel="company" role="tabpanel">
 
                 <div class="bet-section-header">
-                    <h3><i class="fas fa-layer-group"></i> Multi-Company Betting</h3>
-                    <p>Place a single bet with one company, or split your stake across
-                       multiple betting companies. Add or remove companies below,
-                       then pick your outcome on each event.</p>
+                    <h3><i class="fas fa-layer-group"></i> Sports Betting</h3>
+                    <p>Pick outcomes on one or more events. Each selection is placed as
+                       its own bet with ZBS Sportsbook at the odds shown.</p>
                 </div>
 
                 <!-- (1) Filter dropdown + management -->
@@ -4084,9 +4078,8 @@
                                 <label for="marketPaymentMethod">Payment Method</label>
                                 <select id="marketPaymentMethod">
                                     <option value="cash">💵 Cash on Delivery</option>
-                                    <option value="mobile">📱 Mobile Money</option>
-                                    <option value="card">💳 Card</option>
-                                    <option value="bank">🏦 Bank Transfer</option>
+                                    <option value="wallet">👛 ZBS Wallet (paid now)</option>
+                                    <option value="bank">🏦 Bank Transfer (vendor confirms)</option>
                                 </select>
                             </div>
                         </div>
@@ -4112,15 +4105,15 @@
                                 aria-label="Close vendor panel">&times;</button>
                         <i class="fas fa-user-tie"></i>
                         <h3>Vendor Access</h3>
-                        <p>Register (with identity verification) or log in to start selling on the market.</p>
+                        <p>Sign in with your ZBS account, then apply (with identity verification) to start selling.</p>
                         <div class="market-vendor-auth-actions">
                             <button class="market-btn market-btn-primary" type="button"
                                     data-action="openMarketAuth" data-mode="login">
-                                <i class="fas fa-sign-in-alt"></i> Login
+                                <i class="fas fa-sign-in-alt"></i> Sign In
                             </button>
                             <button class="market-btn market-btn-outline" type="button"
                                     data-action="openMarketAuth" data-mode="register">
-                                <i class="fas fa-user-plus"></i> Register
+                                <i class="fas fa-user-plus"></i> Apply to Sell
                             </button>
                         </div>
                     </div>
@@ -4329,44 +4322,24 @@
             <!-- ============ LOGIN FIELDS ============ -->
             <div id="marketAuthLoginFields">
                 <div class="market-form-group">
-                    <label for="marketAuthEmail">Email *</label>
-                    <input type="email" id="marketAuthEmail" required maxlength="120" />
+                    <label for="marketAuthEmail">Email or phone *</label>
+                    <input type="text" id="marketAuthEmail" required maxlength="120" autocomplete="username" />
                 </div>
                 <div class="market-form-group">
                     <label for="marketAuthPassword">Password *</label>
-                    <input type="password" id="marketAuthPassword" required minlength="4" />
+                    <input type="password" id="marketAuthPassword" required minlength="8" autocomplete="current-password" />
                 </div>
             </div>
 
             <!-- ============ REGISTER FIELDS ============ -->
             <div id="marketAuthRegisterFields" hidden>
 
-                <!-- Account -->
-                <fieldset class="market-fieldset">
-                    <legend><i class="fas fa-key"></i> Account Credentials</legend>
-                    <div class="market-form-row">
-                        <div class="market-form-group">
-                            <label for="marketAuthName">Full Name *</label>
-                            <input type="text" id="marketAuthName" maxlength="120" autocomplete="name" />
-                        </div>
-                        <div class="market-form-group">
-                            <label for="marketAuthRegEmail">Email *</label>
-                            <input type="email" id="marketAuthRegEmail" maxlength="150" autocomplete="email" />
-                        </div>
-                    </div>
-                    <div class="market-form-row">
-                        <div class="market-form-group">
-                            <label for="marketAuthRegPassword">Password *</label>
-                            <input type="password" id="marketAuthRegPassword" minlength="6"
-                                   autocomplete="new-password" />
-                        </div>
-                        <div class="market-form-group">
-                            <label for="marketAuthConfirmPassword">Confirm Password *</label>
-                            <input type="password" id="marketAuthConfirmPassword" minlength="6"
-                                   autocomplete="new-password" />
-                        </div>
-                    </div>
-                </fieldset>
+                <!-- Account: vendors use their normal ZBS account -->
+                <p class="market-form-hint" style="margin:0 0 12px;">
+                    <i class="fas fa-circle-info"></i>
+                    You apply with the ZBS account you are signed in to. An admin reviews your
+                    documents before you can sell; your first shop is created on approval.
+                </p>
 
                 <!-- Business -->
                 <fieldset class="market-fieldset">
@@ -8479,14 +8452,12 @@
      EXTERNAL SCRIPTS — single block, in dependency order
      ================================================================ -->
     <script src="js/api.js" defer></script>
-    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js" defer></script>
     <script src="js/luse-charts.js" defer></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"
             integrity="sha512-XMVd28F1oH/O71fzwBnV7HucLxVwtxf26XV8P4wPk26EDxuGZ91N8bsOttmnomcCD3CS5ZMRL50H0GgOHvegtg=="
             crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="js/app.js" defer></script>
     <script src="js/mobile-partners.js" defer></script>
-    <script src="js/bet-hub-extras.js" defer></script>
     <script src="js/advert-hub.js" defer></script>
     <script src="js/advert-banner-detail.js" defer></script>
     <script src="js/education-library.js" defer></script>
@@ -8508,18 +8479,15 @@
     <script src="js/entertainment-sports-tv.js" defer></script>
     <script src="js/entertainment-upload.js" defer></script>
     <script src="js/social-hub-contacts.js" defer></script>
-    <script src="js/enhancements.js" defer></script>
     <script src="js/my-shares.js" defer></script>
     <script src="js/header-nav-adverts.js" defer></script>
     <!-- NEW: Currency Manager + Payment Gateway -->
     <script src="js/currency-manager.js" defer></script>
     <script src="js/payment-gateway.js" defer></script>
-    <script src="js/global-actions.js" defer></script>
 
     <!-- NEW: Wallet System -->
     <script src="js/wallet.js" defer></script>
     <script src="js/wallet-methods.js" defer></script>
-    <script src="js/wallet-buttons-autofix.js" defer></script>
  
 </body>
 </html>

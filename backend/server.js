@@ -50,6 +50,8 @@ const INLINE_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '
 // Library PDFs may be paid: they are only served through
 // GET /api/education/library/:id/download, which checks access.
 app.use('/uploads/pdfs', (_req, res) => res.status(404).end());
+// Vendor identity documents: admins read them through the market vendor API.
+app.use('/uploads/kyc', (_req, res) => res.status(404).end());
 app.use(
   '/uploads',
   express.static(UPLOAD_DIR, {

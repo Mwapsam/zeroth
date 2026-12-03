@@ -168,7 +168,10 @@ router.post(
       currency: req.user.currency,
       ...fields,
       landlord: req.user._id,
-      images: (req.files || []).map(publicUrl)
+      images: (req.files || []).length
+        ? req.files.map(publicUrl)
+        // No upload: accept a plain https image link (or one of our own uploads).
+        : [String(req.body.imageUrl || '').trim()].filter((u) => /^https:\/\/\S+$/.test(u) || /^\/uploads\/images\/[\w.-]+$/.test(u)).slice(0, 1)
     };
     // Expand the dotted keys produced by toRentalFields for create().
     for (const k of Object.keys(doc)) {

@@ -173,6 +173,12 @@ const KINDS = {
         ext: ['.pdf'],
         mime: ['application/pdf']
     },
+    // Identity documents for vendor applications. Stored under
+    // <UPLOAD_DIR>/kyc, which server.js never serves statically.
+    kyc: {
+        ext: ['.jpg', '.jpeg', '.png', '.webp', '.pdf'],
+        mime: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf']
+    },
     media: {
         ext: ['.jpg', '.jpeg', '.png', '.webp', '.mp4', '.webm', '.mp3', '.mpeg', '.m4a'],
         mime: ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm', 'audio/mpeg',
@@ -234,3 +240,7 @@ exports.mediaUpload = makeUploader('media');
 // Combined uploaders for routes that take two files in one request.
 exports.libraryUpload = makeUploader({ pdf: 'pdfs', cover: 'images' });
 exports.entertainmentUpload = makeUploader({ media: 'media', thumbnail: 'images' });
+exports.KYC_DOCS = ['passport', 'nrc', 'license', 'voter', 'selfie'];
+exports.kycUpload = makeUploader(Object.fromEntries(exports.KYC_DOCS.map((k) => [k, 'kyc'])));
+exports.PROHIRE_DOCS = ['certificate', 'id', 'police', 'insurance', 'photo'];
+exports.prohireDocsUpload = makeUploader(Object.fromEntries(exports.PROHIRE_DOCS.map((k) => [k, 'kyc'])));

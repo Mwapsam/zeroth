@@ -32,7 +32,9 @@ function listingFields(b) {
     price: num(b.price),
     unit: str(b.unit, 20),
     quantity: num(b.quantity ?? b.qty),
-    location: str(b.location ?? [b.city, b.region].filter(Boolean).join(', '), 200)
+    location: str(b.location ?? [b.city, b.region].filter(Boolean).join(', '), 200),
+    contactName: str(b.contactName ?? b.seller ?? b.sellerName, 120),
+    contactPhone: str(b.contactPhone ?? b.phone, 40)
   };
   // Only allow a pre-hosted image URL that is ours or https.
   const url = str(b.imageUrl ?? b.image, 400);
