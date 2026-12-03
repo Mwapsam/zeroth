@@ -22,6 +22,8 @@
 
 'use strict';
 
+const logger = require('../utils/logger');
+
 /* ---------- Logging ---------- */
 function logError(err, req) {
     const method = req?.method || '—';
@@ -30,9 +32,9 @@ function logError(err, req) {
 
     if (isProd) {
         // Keep production logs terse but actionable
-        console.error(`❌ [${method} ${url}] ${err.name || 'Error'}: ${err.message}`);
+        logger.error(`[${method} ${url}] ${err.name || 'Error'}: ${err.message}`);
     } else {
-        console.error(`❌ [${method} ${url}]`, err);
+        logger.error(`[${method} ${url}]`, err);
     }
 }
 
@@ -139,7 +141,11 @@ exports.errorHandler = (err, req, res, _next) => {
     logError(err, req);
 
     const status  = resolveStatus(err);
-    const message = resolveMessage(err);
+    let message   = resolveMessage(err);
+    // Never leak internal error details from 5xx responses in production.
+    if (process.env.NODE_ENV === 'production' && status >= 500 && err.name !== 'MongooseServerSelectionError') {
+        message = 'Internal Server Error';
+    }
     const code    = resolveCode(err);
     const fields  = resolveFields(err);
 

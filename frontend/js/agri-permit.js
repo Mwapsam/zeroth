@@ -504,25 +504,53 @@
       payload.animals.push(animal);
     });
 
-    try {
-      var list = JSON.parse(localStorage.getItem('agri_permits_v1') || '[]');
-      list.push({
-        ref: payload.ref, submittedAt: payload.submittedAt,
-        from: payload.from, to: payload.to,
-        animalsCount: payload.animals.length
-      });
-      localStorage.setItem('agri_permits_v1', JSON.stringify(list));
-    } catch (err) { console.warn('[Permit] LocalStorage write failed', err); }
-
+    var submitBtn = document.querySelector('#agriPermitForm button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
     if (statusEl) {
-      statusEl.className = 'agri-permit-status success';
-      statusEl.innerHTML =
-        '<i class="fas fa-check-circle"></i> Permit submitted successfully. ' +
-        'Reference: <strong>' + esc(payload.ref) + '</strong>';
+      statusEl.className = 'agri-permit-status';
+      statusEl.textContent = 'Submitting…';
       statusEl.hidden = false;
-      statusEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
-    toast('Permit submitted · ' + payload.ref, 'fa-circle-check');
+
+    // Photos and the vet video stay with the printed permit; the server stores the details.
+    window.API.agriculture.submitPermit({
+      from: payload.from,
+      to: payload.to,
+      zbsRep: payload.zbsRep.name,
+      zbsRepDate: payload.zbsRep.date || undefined,
+      sellers: payload.animals.filter(function (a) { return a.seller_name && a.seller_nrc; }).map(function (a) {
+        return {
+          name: a.seller_name, nrc: a.seller_nrc, phone: a.seller_phone,
+          animalDesc: a.animal_desc, colour: a.animal_colour,
+          village: a.village, district: a.district, province: a.province
+        };
+      })
+    }).then(function (r) {
+      var ref = r.reference || payload.ref;
+      try {
+        var list = JSON.parse(localStorage.getItem('agri_permits_v1') || '[]');
+        list.push({ ref: ref, id: r.permit && r.permit._id, submittedAt: payload.submittedAt,
+                    from: payload.from, to: payload.to, animalsCount: payload.animals.length });
+        localStorage.setItem('agri_permits_v1', JSON.stringify(list.slice(-50)));
+      } catch (err) { /* cache only */ }
+      if (statusEl) {
+        statusEl.className = 'agri-permit-status success';
+        statusEl.innerHTML =
+          '<i class="fas fa-check-circle"></i> Permit submitted successfully. ' +
+          'Reference: <strong>' + esc(ref) + '</strong>';
+        statusEl.hidden = false;
+        statusEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+      toast('Permit submitted · ' + ref, 'fa-circle-check');
+    }).catch(function (err) {
+      if (statusEl) {
+        statusEl.className = 'agri-permit-status error';
+        statusEl.textContent = window.API.errorMessage(err, 'Could not submit the permit.');
+        statusEl.hidden = false;
+      }
+    }).then(function () {
+      if (submitBtn) submitBtn.disabled = false;
+    });
   }
 
   function getField(row, name) {

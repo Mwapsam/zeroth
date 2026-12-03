@@ -9,7 +9,8 @@ const applicationSchema = new mongoose.Schema(
             type: String, required: true,
             enum: [
                 'share-purchase', 'education', 'loan', 'partner', 'become-partner',
-                'rental', 'construction', 'consultation', 'tutor', 'permit', 'etf', 'market'
+                'rental', 'construction', 'consultation', 'tutor', 'permit', 'etf', 'market',
+                'prohire', 'prohire-booking', 'other'
             ]
         },
 
@@ -20,8 +21,9 @@ const applicationSchema = new mongoose.Schema(
         },
 
         applicantName: { type: String, required: true, trim: true, maxlength: 120 },
-        applicantEmail: { type: String, required: true, lowercase: true, trim: true },
-        applicantPhone: { type: String, required: true, trim: true, maxlength: 40 },
+        // At least one way to reach the applicant is required.
+        applicantEmail: { type: String, lowercase: true, trim: true, required: function () { return !this.applicantPhone; } },
+        applicantPhone: { type: String, trim: true, maxlength: 40, required: function () { return !this.applicantEmail; } },
 
         data: { type: mongoose.Schema.Types.Mixed, default: {} },
         notes: { type: String, maxlength: 2000 },

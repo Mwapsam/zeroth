@@ -6,6 +6,12 @@
 const Application = require('../models/Application');
 const { asyncHandler, paginate } = require('../utils/helpers');
 const { sendApplicationAck } = require('../utils/mailer');
+const notify = require('../utils/notify');
+
+const TYPE_ALIASES = { share: 'share-purchase' };
+// 'reviewing' is accepted as an alias of the model's 'under-review'.
+const STATUS_ALIASES = { reviewing: 'under-review' };
+const STATUSES = ['pending', 'under-review', 'approved', 'rejected', 'cancelled'];
 
 /* ---------- Normaliser ---------- */
 function normalizePayload(body = {}) {
@@ -29,7 +35,7 @@ function normalizePayload(body = {}) {
     delete data.notes;
 
     return {
-        type: body.type || 'loan',
+        type: TYPE_ALIASES[body.type] || body.type || 'loan',
         applicantName: flatName,
         applicantEmail: flatEmail,
         applicantPhone: flatPhone,
@@ -75,9 +81,9 @@ exports.create = asyncHandler(async (req, res) => {
 exports.listMine = asyncHandler(async (req, res) => {
     const { page, limit, skip } = paginate(req.query);
 
-    const filter = req.user
-        ? { user: req.user._id }
-        : { applicantEmail: String(req.query.email || '').toLowerCase() };
+    const filter = req.user.email
+        ? { $or: [{ user: req.user._id }, { applicantEmail: req.user.email }] }
+        : { user: req.user._id };
 
     const [applications, total] = await Promise.all([
         Application.find(filter).skip(skip).limit(limit).sort({ createdAt: -1 }),
@@ -149,17 +155,22 @@ exports.listAll = asyncHandler(async (req, res) => {
    UPDATE STATUS (admin)
    ============================================================ */
 exports.updateStatus = asyncHandler(async (req, res) => {
-    const { status, adminNotes } = req.body || {};
+    const { adminNotes } = req.body || {};
+    const status = STATUS_ALIASES[req.body?.status] || req.body?.status;
 
-    if (status && !['pending', 'reviewing', 'approved', 'rejected', 'cancelled'].includes(status)) {
+    if (status && !STATUSES.includes(status)) {
         return res.status(400).json({ success: false, message: 'Invalid status' });
     }
+    if (!/^[a-f0-9]{24}$/i.test(req.params.id)) {
+        return res.status(404).json({ success: false, message: 'Not found' });
+    }
+    const before = await Application.findById(req.params.id).select('status');
 
     const a = await Application.findByIdAndUpdate(
         req.params.id,
         {
             ...(status && { status }),
-            ...(adminNotes != null && { adminNotes }),
+            ...(adminNotes != null && { adminNotes: String(adminNotes).slice(0, 2000) }),
             reviewedBy: req.user?._id,
             reviewedAt: new Date()
         },
@@ -168,6 +179,14 @@ exports.updateStatus = asyncHandler(async (req, res) => {
 
     if (!a) {
         return res.status(404).json({ success: false, message: 'Not found' });
+    }
+
+    if (status && before && before.status !== status) {
+        notify(a.user, {
+            title: `Application ${status.replace('-', ' ')}`,
+            message: `Your ${a.type} application ${a.reference} is now ${status.replace('-', ' ')}.`,
+            category: 'application'
+        });
     }
 
     const obj = a.toObject();

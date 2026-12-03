@@ -12,6 +12,8 @@ const eduResourceSchema = new mongoose.Schema(
     fileName: String,
     fileSize: Number,
     downloads: { type: Number, default: 0 },
+    // Users who bought a paid resource (never returned in listings).
+    purchasers: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User' }], select: false, default: [] },
     isActive: { type: Boolean, default: true, index: true }
   },
   { timestamps: true }

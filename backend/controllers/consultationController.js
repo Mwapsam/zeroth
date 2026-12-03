@@ -1,6 +1,7 @@
 /* ============================================================
    CONSULTATION CONTROLLER
    ============================================================ */
+const escapeRegex = require('../utils/escapeRegex');
 const { Consultant, ConsultationBooking } = require('../models/Consultation');
 const { asyncHandler, paginate } = require('../utils/helpers');
 
@@ -16,9 +17,9 @@ exports.listConsultants = asyncHandler(async (req, res) => {
     if (available === 'true') filter.isAvailable = true;
     if (q) {
         filter.$or = [
-            { name: { $regex: q, $options: 'i' } },
-            { bio: { $regex: q, $options: 'i' } },
-            { specialities: { $regex: q, $options: 'i' } }
+            { name: { $regex: escapeRegex(q), $options: 'i' } },
+            { bio: { $regex: escapeRegex(q), $options: 'i' } },
+            { specialities: { $regex: escapeRegex(q), $options: 'i' } }
         ];
     }
 
@@ -51,7 +52,7 @@ exports.getConsultant = asyncHandler(async (req, res) => {
 exports.book = asyncHandler(async (req, res) => {
     const {
         consultantId, category, topic, date, time, duration,
-        mode, name, contact, notes, amount
+        mode, name, contact, notes
     } = req.body || {};
 
     if (!name || !contact) {
@@ -61,9 +62,18 @@ exports.book = asyncHandler(async (req, res) => {
         });
     }
 
+    // The fee is the consultant's listed price, never a client-supplied amount.
+    let amount = 0;
+    let consultant;
+    if (consultantId) {
+        consultant = await Consultant.findById(consultantId);
+        if (!consultant) return res.status(404).json({ success: false, message: 'Consultant not found' });
+        amount = consultant.pricePerSession;
+    }
+
     const booking = await ConsultationBooking.create({
         user: req.user?._id,
-        consultant: consultantId,
+        consultant: consultant?._id,
         category, topic, date, time, duration, mode,
         name, contact, notes, amount
     });
@@ -72,7 +82,7 @@ exports.book = asyncHandler(async (req, res) => {
     obj.id = String(obj._id);
     res.status(201).json({
         success: true,
-        message: 'Booking confirmed',
+        message: 'Booking request received. We will confirm your slot shortly.',
         reference: booking.reference,
         booking: obj
     });

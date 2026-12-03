@@ -1,6 +1,7 @@
 /* ============================================================
    SERVICE CONTROLLER
    ============================================================ */
+const escapeRegex = require('../utils/escapeRegex');
 const Service = require('../models/Service');
 const { asyncHandler, paginate } = require('../utils/helpers');
 
@@ -16,8 +17,8 @@ exports.list = asyncHandler(async (req, res) => {
     if (hub) filter.hub = hub;
     if (q) {
         filter.$or = [
-            { name: { $regex: q, $options: 'i' } },
-            { description: { $regex: q, $options: 'i' } }
+            { name: { $regex: escapeRegex(q), $options: 'i' } },
+            { description: { $regex: escapeRegex(q), $options: 'i' } }
         ];
     }
 

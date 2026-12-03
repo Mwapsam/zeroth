@@ -10,6 +10,8 @@ const agriSchema = new mongoose.Schema(
     unit: { type: String, default: 'kg' },
     quantity: { type: Number, min: 0 },
     location: String,
+    contactName: { type: String, maxlength: 120 },
+    contactPhone: { type: String, maxlength: 40 },
     imageUrl: String,
     isActive: { type: Boolean, default: true, index: true }
   },

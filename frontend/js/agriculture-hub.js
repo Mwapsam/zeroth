@@ -32,7 +32,6 @@
         permitStatusId:     'agriPermitStatus',
         permitAddRowId:     'permitAddSellerRow',
         cartBadgeId:        'agriCartBadge',
-        uploadEndpoint:     '/api/upload',
         photoInputId:       'agriPostImagesInput',
         photoGridId:        'agriPhotoGrid',
         photoAddBtnId:      'agriPhotoAddBtn',
@@ -50,7 +49,6 @@
         sortSelectId:       'agriSortFilter'
     };
 
-    const ADMIN_KEY         = 'ZBS-ADMIN';
     const STORAGE_KEY       = 'zbs_agri_listings';
     const LOCATION_KEY      = 'zbs_agri_location';
     const CART_KEY          = 'zbs_agri_cart';
@@ -311,7 +309,7 @@
             <div><span>Total</span><span id="agriCartGrand">—</span></div>
             <button id="agriCheckoutBtn" type="button"
                 style="width:100%;margin-top:10px;padding:12px;background:#1f7a3d;color:#fff;border:none;border-radius:10px;font-weight:700;font-size:0.95rem;cursor:pointer;">
-                <i class="fas fa-check"></i> Checkout
+                <i class="fas fa-check-circle"></i> Checkout
             </button>
         `;
         body.appendChild(totals);
@@ -335,20 +333,14 @@
     }
 
     async function load() {
+        state.fromServer = false;
         try {
-            if (window.API && window.API.agriculture) {
-                const r = await window.API.agriculture.list();
-                const list = Array.isArray(r) ? r : (r.listings || r.data || []);
-                if (Array.isArray(list) && list.length) {
-                    state.listings = list.map(normalizeListing);
-                    saveListingsLocal();
-                }
-            }
+            const r = await window.API.agriculture.list();
+            state.listings = (r.items || []).map(normalizeListing);
+            state.fromServer = true;
+            saveListingsLocal();
         } catch (err) {
-            console.warn('[AgricultureHub] backend unavailable:', err.message);
-        }
-
-        if (!state.listings.length) {
+            console.warn('[AgricultureHub] backend unavailable, showing cached listings:', err.message);
             try { state.listings = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
             catch (e) { state.listings = []; }
         }
@@ -361,8 +353,13 @@
     function normalizeListing(raw) {
         if (!raw || typeof raw !== 'object') return raw;
         const country = resolveCountry(raw);
+        const sellerObj = raw.seller && typeof raw.seller === 'object' ? raw.seller : null;
+        const loc = String(raw.location || '');
+        const img = raw.imageUrl || raw.image || (Array.isArray(raw.images) && raw.images[0]) || '';
+        const imgUrl = window.API ? window.API.fileUrl(img) : img;
         return {
             id:          raw.id || raw._id || raw.listingId || ('agri_' + Math.random().toString(36).slice(2,8)),
+            sellerId:    sellerObj ? sellerObj._id : raw.seller,
             type:        raw.type || 'user',
             category:    raw.category || 'other',
             subcategory: raw.subcategory || '',
@@ -373,14 +370,14 @@
             qty:         Number(raw.qty || raw.quantity) || 0,
             country:     country,
             currency:    (CURRENCIES[country] || CURRENCIES[DEFAULT_COUNTRY]).code,
-            region:      raw.region || '',
-            city:        raw.city || '',
+            region:      raw.region || (loc.split(',')[1] || '').trim(),
+            city:        raw.city || (loc.split(',')[0] || '').trim(),
             lat:         raw.lat != null ? Number(raw.lat) : null,
             lng:         raw.lng != null ? Number(raw.lng) : null,
-            seller:      raw.seller || raw.sellerName || '',
-            phone:       raw.phone || raw.sellerPhone || '',
-            image:       raw.image || (Array.isArray(raw.images) && raw.images[0]) || '',
-            images:      Array.isArray(raw.images) ? raw.images : (raw.image ? [raw.image] : []),
+            seller:      raw.contactName || (sellerObj && sellerObj.fullName) || (typeof raw.seller === 'string' && !/^[a-f0-9]{24}$/i.test(raw.seller) ? raw.seller : '') || raw.sellerName || '',
+            phone:       raw.contactPhone || (sellerObj && sellerObj.phone) || raw.phone || raw.sellerPhone || '',
+            image:       imgUrl,
+            images:      imgUrl ? [imgUrl] : [],
             createdAt:   raw.createdAt ? new Date(raw.createdAt).getTime() : Date.now()
         };
     }
@@ -388,26 +385,7 @@
     /* ==========================================================
        IMAGE UPLOAD
        ========================================================== */
-    async function uploadImage(file) {
-        if (!file) return '';
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), UPLOAD_TIMEOUT_MS);
-        try {
-            const fd = new FormData();
-            fd.append('image', file, file.name);
-            const res = await fetch(CONFIG.uploadEndpoint, {
-                method: 'POST', body: fd, signal: controller.signal
-            });
-            if (!res.ok) throw new Error('HTTP ' + res.status);
-            const json = await res.json();
-            return json.url || json.path || json.location || '';
-        } catch (err) {
-            console.warn('[AgricultureHub] upload fallback:', err.message);
-            return URL.createObjectURL(file);
-        } finally {
-            clearTimeout(timer);
-        }
-    }
+    /* Photos are uploaded together with the listing (multipart, field "image"). */
 
     /* ==========================================================
        SEED
@@ -1021,12 +999,10 @@
         const statusEl = document.getElementById(CONFIG.postStatusId);
 
         try {
-            if (state.postMode === 'admin') {
-                const key = fieldValue('agriAdminKey');
-                if (key !== ADMIN_KEY) {
-                    showPostStatus(statusEl, '❌ Invalid admin key.', 'error');
-                    finishSubmit(); return;
-                }
+            if (!window.API.requireLogin('🔒 Please sign in to publish a listing')) { finishSubmit(); return; }
+            if (state.postMode === 'admin' && (window.API.getUser() || {}).role !== 'admin') {
+                showPostStatus(statusEl, '❌ Admin listings require an admin account.', 'error');
+                finishSubmit(); return;
             }
 
             const required = [
@@ -1063,71 +1039,47 @@
                 b.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Publishing…';
             });
 
-            showPostStatus(statusEl, `⏳ Uploading ${state.photos.length} photo(s)…`, 'info');
-            const uploadedUrls = [];
-            for (let i = 0; i < state.photos.length; i++) {
-                try {
-                    const url = await uploadImage(state.photos[i].file);
-                    if (url) uploadedUrls.push(url);
-                } catch (err) {
-                    console.warn('[AgricultureHub] photo ' + i + ' upload failed:', err.message);
-                }
-            }
-
-            const images = uploadedUrls.slice();
-            if (urlFallback && !images.includes(urlFallback)) images.push(urlFallback);
-            const primaryImage = images[0] || '';
-
+            showPostStatus(statusEl, '⏳ Publishing…', 'info');
             const regionVal = fieldValue('agriPostRegion');
             const countryVal =
                 fieldValue(CONFIG.countrySelectId) ||
                 REGION_TO_COUNTRY[regionVal] ||
                 resolveCountry({ region: regionVal });
             const cur = CURRENCIES[countryVal] || CURRENCIES[DEFAULT_COUNTRY];
+            const firstPhoto = state.photos[0] && state.photos[0].file;
+            const images = firstPhoto ? [firstPhoto] : [];
 
-            const listing = {
-                id: 'agri_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-                type: state.postMode,
-                category: fieldValue('agriPostCategory'),
-                subcategory: fieldValue('agriPostSubcategory'),
-                name: fieldValue('agriPostName'),
-                desc: fieldValue('agriPostDesc'),
-                price: parseFloat(fieldValue('agriPostPrice')) || 0,
-                unit: fieldValue('agriPostUnit') || 'unit',
-                qty: parseInt(fieldValue('agriPostQty'), 10) || 0,
-                country: countryVal,
-                currency: cur.code,
-                region: regionVal,
-                city: fieldValue('agriPostCity'),
-                lat: parseFloat(fieldValue('agriPostLat')) || null,
-                lng: parseFloat(fieldValue('agriPostLng')) || null,
-                seller: fieldValue('agriPostSeller'),
-                phone: fieldValue('agriPostPhone'),
-                image: primaryImage,
-                images: images,
-                createdAt: Date.now()
-            };
+            let listing;
+            try {
+                const r = await window.API.agriculture.createListing({
+                    name: fieldValue('agriPostName'),
+                    category: fieldValue('agriPostCategory'),
+                    description: [fieldValue('agriPostSubcategory'), fieldValue('agriPostDesc')].filter(Boolean).join(' — '),
+                    price: parseFloat(fieldValue('agriPostPrice')) || 0,
+                    unit: fieldValue('agriPostUnit') || 'unit',
+                    quantity: parseInt(fieldValue('agriPostQty'), 10) || 0,
+                    city: fieldValue('agriPostCity'),
+                    region: regionVal,
+                    contactName: fieldValue('agriPostSeller'),
+                    contactPhone: fieldValue('agriPostPhone'),
+                    imageUrl: firstPhoto ? undefined : (urlFallback || undefined)
+                }, firstPhoto);
+                listing = normalizeListing(Object.assign({}, r.item, { country: countryVal }));
+            } catch (err) {
+                showPostStatus(statusEl, '❌ ' + window.API.errorMessage(err, 'Could not publish the listing.'), 'error');
+                submitBtns.forEach(b => { b.disabled = false; b.innerHTML = '<i class="fas fa-check"></i> Publish Listing'; });
+                finishSubmit();
+                return;
+            }
 
             state.listings.unshift(listing);
             saveListingsLocal();
             renderGrid();
             renderStaticCategories();
 
-            if (window.API && window.API.agriculture) {
-                try {
-                    const saved = await window.API.agriculture.create(listing);
-                    if (saved && (saved.id || saved._id)) {
-                        listing.id = saved.id || saved._id;
-                        saveListingsLocal();
-                    }
-                } catch (err) {
-                    console.warn('[AgricultureHub] server save failed:', err.message);
-                }
-            }
-
             showPostStatus(
                 statusEl,
-                `✅ Listing published with ${images.length} photo(s) in ${cur.code}!`,
+                `✅ Listing published${state.photos.length > 1 ? ' (the first photo is used)' : ''} in ${cur.code}!`,
                 'success'
             );
             toast('🌾 Listing published!');
@@ -1340,8 +1292,8 @@
         if (checkout) {
             checkout.disabled = state.cart.length === 0;
             checkout.innerHTML = state.cart.length
-                ? `<i class="fas fa-check"></i> Checkout — ${formatPrice(total, cartRef)}`
-                : '<i class="fas fa-check"></i> Checkout';
+                ? `<i class="fas fa-check-circle"></i> Checkout — ${formatPrice(total, cartRef)}`
+                : '<i class="fas fa-check-circle"></i> Checkout';
         }
     }
 
@@ -1414,12 +1366,28 @@
             checkoutBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Placing order…';
         }
 
-        if (window.API && window.API.market) {
-            try { await window.API.market.create(order); }
-            catch (err) { console.warn('[AgricultureHub] order save failed:', err.message); }
+        if (!window.API.requireLogin('🔒 Please sign in to send an order request')) {
+            if (checkoutBtn) { checkoutBtn.disabled = false; checkoutBtn.innerHTML = '<i class="fas fa-check-circle"></i> Checkout'; }
+            return;
+        }
+        const me = window.API.getUser() || {};
+        try {
+            // Produce is sold by individual sellers: this sends an order request
+            // that the sellers confirm; no payment is taken here.
+            await window.API.applications.create({
+                type: 'market',
+                applicantName: me.fullName || me.name || 'Customer',
+                applicantEmail: me.email || undefined,
+                applicantPhone: me.phone || undefined,
+                order
+            });
+        } catch (err) {
+            toast('❌ ' + window.API.errorMessage(err, 'Could not send the order request.'));
+            if (checkoutBtn) { checkoutBtn.disabled = false; checkoutBtn.innerHTML = '<i class="fas fa-check-circle"></i> Checkout'; }
+            return;
         }
 
-        toast('✅ Order placed! We will contact you shortly.');
+        toast('✅ Order request sent. The sellers will contact you to confirm and arrange payment.');
         state.cart = [];
         saveCart();
         renderCart();
@@ -1531,18 +1499,30 @@
             submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Submitting…';
         }
 
-        if (window.API && window.API.agriculture) {
-            try { await window.API.agriculture.create(permitData); }
-            catch (err) { console.warn('[AgricultureHub] permit save failed:', err.message); }
+        let saved;
+        try {
+            saved = await window.API.agriculture.submitPermit({
+                from: permitData.from, to: permitData.to,
+                zbsRep: permitData.zbsRep, zbsRepDate: permitData.zbsRepDate || undefined,
+                sellers: permitData.sellers.filter(x => x.name && x.nrc)
+            });
+        } catch (err) {
+            showPermitStatus(statusEl, '❌ ' + window.API.errorMessage(err, 'Could not submit the permit.'), 'error');
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="fas fa-paper-plane"></i> Submit Permit Application';
+            }
+            return;
         }
 
+        // Local copy of the server record, for the "my permits" view when offline.
         try {
             const existing = JSON.parse(localStorage.getItem(PERMIT_KEY) || '[]');
-            existing.unshift(permitData);
-            localStorage.setItem(PERMIT_KEY, JSON.stringify(existing));
-        } catch (err) { /* silent */ }
+            existing.unshift(Object.assign(permitData, { id: saved.permit._id, reference: saved.reference, status: saved.permit.status }));
+            localStorage.setItem(PERMIT_KEY, JSON.stringify(existing.slice(0, 50)));
+        } catch (err) { /* cache only */ }
 
-        showPermitStatus(statusEl, '✅ Permit application submitted successfully!', 'success');
+        showPermitStatus(statusEl, `✅ Permit application submitted. Reference: ${saved.reference}`, 'success');
 
         if (submitBtn) {
             submitBtn.disabled = false;
@@ -1592,7 +1572,8 @@
         if (form) form.addEventListener('submit', submitPost);
 
         const permitForm = document.getElementById(CONFIG.permitFormId);
-        if (permitForm) permitForm.addEventListener('submit', submitPermit);
+        // Permit submission is handled by js/agri-permit.js (single handler).
+        void submitPermit;
 
         const permitAddRow = document.getElementById(CONFIG.permitAddRowId);
         if (permitAddRow) permitAddRow.addEventListener('click', addPermitSellerRow);
@@ -1729,7 +1710,7 @@
         async init() {
             ensureListingModal();
             await load();
-            if (state.listings.length === 0) seedIfEmpty();
+            if (state.listings.length === 0 && !state.fromServer) seedIfEmpty();
             bindEvents();
             updateLocationText();
             updateCartBadge();

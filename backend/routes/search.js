@@ -1,3 +1,4 @@
+const escapeRegex = require('../utils/escapeRegex');
 const express = require('express');
 const router = express.Router();
 
@@ -12,7 +13,7 @@ const { asyncHandler } = require('../middleware/errorHandler');
 router.get('/', asyncHandler(async (req, res) => {
   const q = (req.query.q || '').trim();
   if (!q) return res.json({ success: true, items: [] });
-  const rx = new RegExp(q, 'i');
+  const rx = new RegExp(escapeRegex(q), 'i');
 
   const [partners, adverts, rentals, agri, edu, pro] = await Promise.all([
     Partner.find({ isActive: true, name: rx }).limit(10).lean(),

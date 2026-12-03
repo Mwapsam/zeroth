@@ -15,8 +15,9 @@
     "seed": "node seed/seed.js",
     "indexes": "node scripts/createIndexes.js",
     "health": "node -e \"require('http').get('http://localhost:'+(process.env.PORT||5000)+'/api/health',r=>{let d='';r.on('data',c=>d+=c);r.on('end',()=>{console.log(d);process.exit(r.statusCode===200?0:1)})}).on('error',e=>{console.error(e.message);process.exit(1)})\"",
-    "lint": "echo \"(add ESLint when ready)\" && exit 0",
-    "postinstall": "node -e \"console.log('\\n📦 Zeroth backend deps installed. Next: npm run indexes && npm start\\n')\""
+    "lint": "npm --prefix .. run lint",
+    "postinstall": "node -e \"console.log('\\n📦 Zeroth backend deps installed. Next: npm run indexes && npm start\\n')\"",
+    "test": "jest --runInBand"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
@@ -34,7 +35,10 @@
     "nodemailer": "^6.9.14"
   },
   "devDependencies": {
-    "nodemon": "^2.0.22"
+    "jest": "^29.7.0",
+    "mongodb-memory-server": "^10.4.3",
+    "nodemon": "^2.0.22",
+    "supertest": "^7.3.2"
   },
   "keywords": [
     "zeroth",
@@ -43,5 +47,12 @@
     "agriculture",
     "brokerage",
     "marketplace"
-  ]
+  ],
+  "jest": {
+    "testEnvironment": "node",
+    "testTimeout": 60000,
+    "testMatch": [
+      "**/tests/**/*.test.js"
+    ]
+  }
 }

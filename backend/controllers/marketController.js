@@ -8,9 +8,22 @@ const Shop = require('../models/Shop');
 const HardwareItem = require('../models/HardwareItem');
 const Order = require('../models/Order');
 const User = require('../models/User');
-const { signAccess } = require('../utils/token');
-const { getWallet } = require('../utils/walletBridge');
-const { CURRENCIES } = require('../config/constants');
+const walletBridge = require('../utils/walletBridge');
+const notify = require('../utils/notify');
+const escapeRegex = require('../utils/escapeRegex');
+const fs = require('fs');
+const path = require('path');
+const { UPLOAD_DIR, KYC_DOCS } = require('../middleware/upload');
+
+const SHOP_FIELDS = ['name', 'category', 'description', 'image', 'location', 'contact'];
+const SHOP_CATEGORIES = ['grocery', 'agriculture', 'electronics', 'fashion', 'hardware', 'pharmacy', 'services', 'other'];
+/* "Plot 12, Cairo Rd, Lusaka" -> "Lusaka" */
+const cityFrom = (address) => {
+    const parts = String(address || '').split(',').map((x) => x.trim()).filter(Boolean);
+    return parts.length ? parts[parts.length - 1].slice(0, 80) : 'Unspecified';
+};
+const pick = (obj, keys) =>
+    keys.reduce((out, k) => (obj[k] !== undefined ? { ...out, [k]: obj[k] } : out), {});
 const { asyncHandler, paginate, distanceKm } = require('../utils/helpers');
 
 /* ============================================================
@@ -25,8 +38,8 @@ exports.listShops = asyncHandler(async (req, res) => {
     if (city) filter['location.city'] = city;
     if (q) {
         filter.$or = [
-            { name: { $regex: q, $options: 'i' } },
-            { description: { $regex: q, $options: 'i' } }
+            { name: { $regex: escapeRegex(q), $options: 'i' } },
+            { description: { $regex: escapeRegex(q), $options: 'i' } }
         ];
     }
 
@@ -92,19 +105,26 @@ exports.createShop = asyncHandler(async (req, res) => {
 
     const body = req.body || {};
     const payload = {
-        ...body,
+        ...pick(body, SHOP_FIELDS),
         vendor: req.user._id,
         isActive: true
     };
 
-    /* Frontend sends `{ category, address, lat, lng, description }` */
-    if (!payload.location && (body.address || body.lat || body.lng)) {
+    /* Frontend sends `{ category, address, city, lat, lng, description }` */
+    if (!payload.location || typeof payload.location !== 'object') {
         payload.location = {
-            address: body.address || '',
-            lat: body.lat != null ? Number(body.lat) : null,
-            lng: body.lng != null ? Number(body.lng) : null
+            address: String(body.address || '').trim(),
+            city: String(body.city || '').trim() || cityFrom(body.address),
+            lat: Number(body.lat),
+            lng: Number(body.lng)
         };
     }
+    const loc = payload.location;
+    if (!loc.address || !Number.isFinite(Number(loc.lat)) || !Number.isFinite(Number(loc.lng))) {
+        return res.status(400).json({ success: false, message: 'Shop address, latitude and longitude are required' });
+    }
+    if (!loc.city) loc.city = cityFrom(loc.address);
+    if (!SHOP_CATEGORIES.includes(payload.category)) payload.category = 'other';
 
     const shop = await Shop.create(payload);
 
@@ -121,9 +141,11 @@ exports.updateShop = asyncHandler(async (req, res) => {
         return res.status(401).json({ success: false, message: 'Not authenticated' });
     }
 
+    const filter = { _id: req.params.id };
+    if (req.user.role !== 'admin') filter.vendor = req.user._id;
     const shop = await Shop.findOneAndUpdate(
-        { _id: req.params.id, vendor: req.user._id },
-        req.body || {},
+        filter,
+        { $set: pick(req.body || {}, SHOP_FIELDS) },
         { new: true, runValidators: true }
     );
 
@@ -141,10 +163,9 @@ exports.deleteShop = asyncHandler(async (req, res) => {
         return res.status(401).json({ success: false, message: 'Not authenticated' });
     }
 
-    const shop = await Shop.findOneAndDelete({
-        _id: req.params.id,
-        vendor: req.user._id
-    });
+    const filter = { _id: req.params.id };
+    if (req.user.role !== 'admin') filter.vendor = req.user._id;
+    const shop = await Shop.findOneAndDelete(filter);
 
     if (!shop) {
         return res.status(404).json({ success: false, message: 'Not found or not yours' });
@@ -176,68 +197,197 @@ exports.myShops = asyncHandler(async (req, res) => {
    VENDOR REGISTER
    ============================================================ */
 exports.vendorRegister = asyncHandler(async (req, res) => {
-    const { name, email, password, phone, country } = req.body || {};
-
-    if (!name || !email || !password) {
-        return res.status(400).json({
-            success: false,
-            message: 'name, email and password are required'
-        });
+    // Signed-in users request vendor status; an admin approves it.
+    if (!req.user) {
+        return res.status(401).json({ success: false, message: 'Sign in first, then apply to become a vendor' });
     }
-
-    if (await User.findOne({ email: String(email).toLowerCase() })) {
-        return res.status(409).json({ success: false, message: 'Email already registered' });
+    if (req.user.role === 'vendor' || req.user.role === 'admin') {
+        return res.json({ success: true, message: 'Already a vendor', user: req.user.toPublic() });
     }
+    const body = req.body || {};
+    const files = req.files || {};
+    const discard = () => Object.values(files).flat().forEach((f) => fs.promises.unlink(f.path).catch(() => {}));
+    const str = (v, max) => String(v == null ? '' : v).trim().slice(0, max);
 
-    const cc = String(country || 'ZM').toUpperCase().slice(0, 2);
-    const user = await User.create({
-        fullName: name,
-        email: String(email).toLowerCase(),
-        passwordHash: await User.hashPassword(password),
-        ...(phone && { phone }),
-        country: cc,
-        currency: (CURRENCIES[cc] && CURRENCIES[cc].code) || 'ZMW',
-        role: 'vendor'
-    });
-    await getWallet(user);
+    const businessName = str(body.businessName || body.name, 160);
+    if (!businessName) {
+        discard();
+        return res.status(400).json({ success: false, message: 'businessName is required' });
+    }
+    if (req.user.vendorRequest && req.user.vendorRequest.status === 'pending') {
+        discard();
+        return res.status(409).json({ success: false, message: 'Your vendor application is already under review' });
+    }
+    const missing = ['passport', 'nrc', 'selfie'].filter((k) => !(files[k] && files[k][0]));
+    if (missing.length) {
+        discard();
+        return res.status(400).json({ success: false, message: `Required documents missing: ${missing.join(', ')}` });
+    }
+    const documents = {};
+    KYC_DOCS.forEach((k) => { if (files[k] && files[k][0]) documents[k] = path.basename(files[k][0].path); });
+    const num = (v) => (v === undefined || v === '' || !Number.isFinite(Number(v)) ? undefined : Number(v));
 
-    res.status(201).json({
+    req.user.vendorRequest = {
+        status: 'pending',
+        businessName,
+        category: str(body.category, 40),
+        address: str(body.address || body.businessAddress, 300),
+        phone: str(body.phone || body.businessPhone, 40),
+        email: str(body.email || body.businessEmail, 150),
+        lat: num(body.lat),
+        lng: num(body.lng),
+        description: str(body.description, 800),
+        nextOfKin: {
+            name: str(body.kinName, 120), phone: str(body.kinPhone, 40),
+            address: str(body.kinAddress, 300), relationship: str(body.kinRelationship, 40)
+        },
+        payout: { method: str(body.payoutMethod, 40), number: str(body.payoutNumber, 60) },
+        commission: num(body.commission),
+        documents,
+        requestedAt: new Date()
+    };
+    await req.user.save();
+    res.status(202).json({
         success: true,
-        token: signAccess(user),
-        user: user.toPublic()
+        message: 'Vendor application submitted for review',
+        vendorRequest: { status: 'pending', businessName, requestedAt: req.user.vendorRequest.requestedAt }
     });
+});
+
+/* Admin: approve / reject a vendor application */
+exports.reviewVendor = asyncHandler(async (req, res) => {
+    const approve = req.params.action === 'approve';
+    const user = await User.findOne({ _id: req.params.userId, 'vendorRequest.status': 'pending' });
+    if (!user) return res.status(404).json({ success: false, message: 'No pending vendor application' });
+    user.vendorRequest.status = approve ? 'approved' : 'rejected';
+    user.vendorRequest.reviewedAt = new Date();
+    if (approve && user.role === 'user') user.role = 'vendor';
+    await user.save();
+    // An approved vendor gets their first shop from the application, when it has a location.
+    const vr = user.vendorRequest;
+    if (approve && vr.address && Number.isFinite(vr.lat) && Number.isFinite(vr.lng)
+        && !(await Shop.exists({ vendor: user._id }))) {
+        await Shop.create({
+            vendor: user._id,
+            name: vr.businessName,
+            category: SHOP_CATEGORIES.includes(vr.category) ? vr.category : 'other',
+            description: vr.description,
+            location: { address: vr.address, city: cityFrom(vr.address), lat: vr.lat, lng: vr.lng },
+            contact: { phone: vr.phone, email: vr.email }
+        }).catch(() => null);
+    }
+    await notify(user._id, {
+        title: 'Vendor application',
+        message: `Your vendor application was ${user.vendorRequest.status}.`,
+        category: 'order'
+    });
+    res.json({ success: true, user: user.toPublic() });
+});
+
+exports.listVendorRequests = asyncHandler(async (req, res) => {
+    const users = await User.find({ 'vendorRequest.status': 'pending' }).select('fullName phone email vendorRequest');
+    res.json({ success: true, items: users });
 });
 
 /* ============================================================
    CREATE ORDER
+   - prices of catalogue items come from the DB, never the client
+   - stock is reserved with a guarded $inc and released on failure
+   - paymentMethod 'wallet' debits the wallet atomically
    ============================================================ */
+const round2 = (n) => Math.round(Number(n) * 100) / 100;
+
 exports.createOrder = asyncHandler(async (req, res) => {
-    const {
-        items = [],
-        subtotal = 0,
-        tax = 0,
-        deliveryFee = 0,
-        total = 0,
-        type = 'market',
-        paymentMethod = 'cash',
-        delivery,
-        customer
-    } = req.body || {};
+    const body = req.body || {};
+    const rawItems = Array.isArray(body.items) ? body.items.slice(0, 100) : [];
+    const paymentMethod = body.paymentMethod || 'cash';
+    const type = ['market', 'hardware', 'agriculture'].includes(body.type) ? body.type : 'market';
 
-    const order = await Order.create({
-        user: req.user?._id,
-        items, subtotal, tax, deliveryFee, total, type,
-        paymentMethod, delivery, customer
-    });
+    if (!rawItems.length) {
+        return res.status(400).json({ success: false, message: 'Order must contain at least one item' });
+    }
+    if (paymentMethod === 'wallet' && !req.user) {
+        return res.status(401).json({ success: false, message: 'Sign in to pay from your wallet' });
+    }
 
-    for (const it of items) {
-        if (it.item) {
-            await HardwareItem.findByIdAndUpdate(it.item, {
-                $inc: { stock: -Math.abs(it.quantity || 1) }
-            });
+    // Resolve catalogue items.
+    const ids = rawItems.map((it) => it && it.item).filter(Boolean).map(String);
+    const catalogue = ids.length ? await HardwareItem.find({ _id: { $in: ids }, isActive: true }) : [];
+    const byId = new Map(catalogue.map((d) => [String(d._id), d]));
+
+    const items = [];
+    for (const it of rawItems) {
+        const quantity = Math.max(1, Math.floor(Number(it && it.quantity) || 1));
+        if (it && it.item) {
+            const doc = byId.get(String(it.item));
+            if (!doc) return res.status(400).json({ success: false, message: 'Item not available' });
+            items.push({ item: doc._id, name: doc.name, price: doc.price, quantity });
+        } else {
+            // Free-form line (e.g. produce from a listing). Not allowed for wallet payment
+            // because its price cannot be verified.
+            if (paymentMethod === 'wallet') {
+                return res.status(400).json({ success: false, message: 'Wallet payment requires catalogue items' });
+            }
+            const price = Number(it && it.price);
+            if (!(price >= 0)) return res.status(400).json({ success: false, message: 'Invalid item price' });
+            items.push({ name: String((it && it.name) || 'Item').slice(0, 160), price: round2(price), quantity });
         }
     }
 
+    const subtotal = round2(items.reduce((sum, it) => sum + it.price * it.quantity, 0));
+    const deliveryFee = Math.max(0, round2(body.deliveryFee || 0));
+    const tax = 0;
+    const total = round2(subtotal + tax + deliveryFee);
+
+    // Reserve stock.
+    const reserved = [];
+    const release = () =>
+        Promise.all(reserved.map((r) => HardwareItem.updateOne({ _id: r.id }, { $inc: { stock: r.qty } })));
+    for (const it of items.filter((x) => x.item)) {
+        const ok = await HardwareItem.updateOne(
+            { _id: it.item, stock: { $gte: it.quantity } },
+            { $inc: { stock: -it.quantity } }
+        );
+        if (!ok.modifiedCount) {
+            await release();
+            return res.status(409).json({ success: false, message: `Not enough stock for ${it.name}` });
+        }
+        reserved.push({ id: it.item, qty: it.quantity });
+    }
+
+    let order;
+    try {
+        order = await Order.create({
+            user: req.user?._id,
+            items, subtotal, tax, deliveryFee, total, type,
+            paymentMethod,
+            delivery: body.delivery,
+            customer: body.customer
+        });
+    } catch (err) {
+        await release();
+        throw err;
+    }
+
+    if (paymentMethod === 'wallet') {
+        try {
+            await walletBridge.debit(req.user, total, {
+                description: `Order ${order._id}`,
+                metadata: { order: order._id }
+            });
+            order.status = 'confirmed';
+            await order.save();
+        } catch (err) {
+            await release();
+            order.status = 'cancelled';
+            await order.save();
+            return res.status(err.status || 400).json({ success: false, message: err.message });
+        }
+    }
+
+    if (req.user) {
+        await notify(req.user._id, { title: 'Order placed', message: `Order total ${total}.`, category: 'order' });
+    }
     const obj = order.toObject();
     obj.id = String(obj._id);
     res.status(201).json({ success: true, order: obj });
@@ -302,15 +452,35 @@ exports.updateOrderStatus = asyncHandler(async (req, res) => {
         return res.status(400).json({ success: false, message: 'status is required' });
     }
 
-    const o = await Order.findByIdAndUpdate(
-        req.params.id,
-        { status },
-        { new: true, runValidators: true }
-    );
+    const allowed = ['pending', 'confirmed', 'processing', 'dispatched', 'delivered', 'cancelled'];
+    if (!allowed.includes(status)) {
+        return res.status(400).json({ success: false, message: 'Invalid status' });
+    }
 
-    if (!o) {
+    const existing = await Order.findById(req.params.id);
+    if (!existing) {
         return res.status(404).json({ success: false, message: 'Order not found' });
     }
+    if (req.user.role !== 'admin') {
+        // Vendors may only update orders that contain one of their items.
+        const itemIds = existing.items.map((i) => i.item).filter(Boolean);
+        const owns = itemIds.length
+            ? await HardwareItem.exists({ _id: { $in: itemIds }, vendor: req.user._id })
+            : null;
+        if (!owns) return res.status(403).json({ success: false, message: 'Forbidden' });
+    }
+    if (status === 'cancelled' && existing.status !== 'cancelled' && existing.status !== 'delivered') {
+        // Return reserved stock.
+        await Promise.all(existing.items.filter((i) => i.item).map((i) =>
+            HardwareItem.updateOne({ _id: i.item }, { $inc: { stock: i.quantity } })));
+        if (existing.paymentMethod === 'wallet' && existing.user && existing.status !== 'pending') {
+            await walletBridge.credit(existing.user, existing.total, {
+                type: 'refund', allowFrozen: true, description: `Refund for cancelled order ${existing._id}`
+            });
+        }
+    }
+    existing.status = status;
+    const o = await existing.save();
 
     const obj = o.toObject();
     obj.id = String(obj._id);
@@ -324,7 +494,11 @@ exports.create = asyncHandler(async (req, res) => {
     const type = (req.body || {}).type;
 
     switch (type) {
-        case 'shop':    return exports.createShop(req, res);
+        case 'shop':
+            if (!req.user || !['vendor', 'admin'].includes(req.user.role)) {
+                return res.status(403).json({ success: false, message: 'Vendor account required' });
+            }
+            return exports.createShop(req, res);
         case 'product': return createProductHandler(req, res);
         case 'order':   return exports.createOrder(req, res);
         default:
@@ -342,16 +516,25 @@ async function createProductHandler(req, res) {
     }
 
     const body = req.body || {};
+    const shopId = body.shopId || body.shop;
+    if (shopId) {
+        const shopFilter = { _id: shopId };
+        if (req.user.role !== 'admin') shopFilter.vendor = req.user._id;
+        const owned = await Shop.exists(shopFilter).catch(() => null);
+        if (!owned) {
+            return res.status(403).json({ success: false, message: 'You can only add products to your own shop' });
+        }
+    }
     const product = await HardwareItem.create({
         vendor: req.user._id,
-        shop: body.shopId || body.shop,
+        shop: shopId,
         listingType: 'market',
         name: body.name,
         description: body.description || '',
-        category: body.category || '',
+        category: String(body.category || '').trim() || 'general',
         price: Number(body.price) || 0,
-        stock: Number(body.stock || body.quantity) || 0,
-        unit: body.unit || '',
+        stock: Math.max(0, parseInt(body.stock ?? body.quantity, 10) || 0),
+        unit: String(body.unit || '').trim() || 'pc',
         isActive: true
     });
 
@@ -386,8 +569,8 @@ async function listProductsHandler(req, res) {
     if (shopId) filter.shop = shopId;
     if (q) {
         filter.$or = [
-            { name: { $regex: q, $options: 'i' } },
-            { description: { $regex: q, $options: 'i' } }
+            { name: { $regex: escapeRegex(q), $options: 'i' } },
+            { description: { $regex: escapeRegex(q), $options: 'i' } }
         ];
     }
 
@@ -407,3 +590,68 @@ async function listProductsHandler(req, res) {
         })
     });
 }
+
+/* ============================================================
+   PRODUCTS — PATCH / DELETE /api/market/products/:id
+   Only the vendor who listed the product (or an admin).
+   ============================================================ */
+const PRODUCT_FIELDS = ['name', 'description', 'category', 'unit'];
+
+function productFilter(req) {
+    const filter = { _id: req.params.id, listingType: 'market' };
+    if (req.user.role !== 'admin') filter.vendor = req.user._id;
+    return filter;
+}
+
+exports.updateProduct = asyncHandler(async (req, res) => {
+    const body = req.body || {};
+    const set = pick(body, PRODUCT_FIELDS);
+    if (body.price !== undefined) {
+        const price = Number(body.price);
+        if (!Number.isFinite(price) || price < 0) {
+            return res.status(422).json({ success: false, message: 'price must be a number >= 0' });
+        }
+        set.price = price;
+    }
+    if (body.stock !== undefined) {
+        const stock = parseInt(body.stock, 10);
+        if (!Number.isInteger(stock) || stock < 0) {
+            return res.status(422).json({ success: false, message: 'stock must be a whole number >= 0' });
+        }
+        set.stock = stock;
+    }
+    const product = await HardwareItem.findOneAndUpdate(
+        productFilter(req), { $set: set }, { new: true, runValidators: true }
+    );
+    if (!product) {
+        return res.status(404).json({ success: false, message: 'Not found or not yours' });
+    }
+    const obj = product.toObject();
+    obj.id = String(obj._id);
+    res.json({ success: true, product: obj });
+});
+
+exports.deleteProduct = asyncHandler(async (req, res) => {
+    // Soft delete: past orders keep referencing the item.
+    const product = await HardwareItem.findOneAndUpdate(
+        productFilter(req), { $set: { isActive: false } }, { new: true }
+    );
+    if (!product) {
+        return res.status(404).json({ success: false, message: 'Not found or not yours' });
+    }
+    res.json({ success: true, message: 'Deleted' });
+});
+
+/* Admin: read one identity document of a vendor application. */
+exports.vendorDocument = asyncHandler(async (req, res) => {
+    if (!KYC_DOCS.includes(req.params.doc)) {
+        return res.status(404).json({ success: false, message: 'Unknown document' });
+    }
+    const user = await User.findById(req.params.userId).select('vendorRequest').catch(() => null);
+    const name = user && user.vendorRequest && user.vendorRequest.documents
+        && user.vendorRequest.documents[req.params.doc];
+    if (!name) return res.status(404).json({ success: false, message: 'Document not found' });
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.sendFile(path.join(UPLOAD_DIR, 'kyc', path.basename(name)));
+});

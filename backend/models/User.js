@@ -23,6 +23,28 @@ const userSchema = new mongoose.Schema(
     isActive: { type: Boolean, default: true },
     lastLoginAt: Date,
     refreshTokens: [{ token: String, createdAt: { type: Date, default: Date.now } }],
+    // Bumped on logout-all / password change: invalidates all outstanding JWTs.
+    tokenVersion: { type: Number, default: 0 },
+    passwordReset: { tokenHash: String, expiresAt: Date },
+
+    vendorRequest: {
+      status: { type: String, enum: ['pending', 'approved', 'rejected'] },
+      businessName: String,
+      category: String,
+      address: String,
+      phone: String,
+      email: String,
+      lat: Number,
+      lng: Number,
+      description: String,
+      nextOfKin: { name: String, phone: String, address: String, relationship: String },
+      payout: { method: String, number: String },
+      commission: Number,
+      // File names inside <UPLOAD_DIR>/kyc (never public).
+      documents: { passport: String, nrc: String, license: String, voter: String, selfie: String },
+      requestedAt: Date,
+      reviewedAt: Date
+    },
 
     /* ---- legacy-compat ---- */
     favorites: [{ type: String }],
@@ -68,6 +90,12 @@ userSchema.methods.toSafeJSON = function () {
   const obj = this.toObject();
   delete obj.passwordHash;
   delete obj.refreshTokens;
+  delete obj.passwordReset;
+  delete obj.tokenVersion;
+  if (obj.vendorRequest) {
+    const { status, businessName, requestedAt, reviewedAt } = obj.vendorRequest;
+    obj.vendorRequest = { status, businessName, requestedAt, reviewedAt };
+  }
   return obj;
 };
 

@@ -28,7 +28,7 @@ const hardwareItemSchema = new mongoose.Schema(
 
         listingType: {
             type: String,
-            enum: ['hardware', 'agriculture', 'construction'],
+            enum: ['hardware', 'agriculture', 'construction', 'market'],
             default: 'hardware'
         },
 

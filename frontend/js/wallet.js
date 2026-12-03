@@ -1,68 +1,77 @@
 /**
  * ZBS Wallet System
- * Real wallet with persistent balance, transaction history,
- * top-up, withdraw, send, and integration with the payment gateway.
+ * The balance and transaction history come from the backend
+ * (GET /api/wallet, /api/wallet/transactions). Top-ups are recorded as
+ * pending deposits and credited only after confirmation; withdrawals hold
+ * the funds until paid out. localStorage keeps only UI preferences (cards
+ * labels, settings) and a cache of the last server state for offline display.
  */
 (function () {
     'use strict';
 
-    const STORAGE_KEY = 'zbs_wallet_v1';
+    const PREFS_KEY = 'zbs_wallet_prefs_v2';
+    const CACHE_KEY = 'zbs_wallet_cache_v2';
+    // Backend transaction types that add money to the wallet.
+    const CREDIT_TYPES = ['deposit', 'refund', 'loan_disbursement', 'share_sale'];
 
-    // ============================================================
-    // DEFAULT STATE
-    // ============================================================
     const defaultState = () => ({
-        accountNumber: 'ZBS-' + Math.random().toString().slice(2, 12).padEnd(10, '0'),
+        accountNumber: '—',
         balance: 0,
         pending: 0,
         moneyIn: 0,
         moneyOut: 0,
         currency: 'ZMW',
+        isFrozen: false,
         transactions: [],
-        cards: [
-            { id: 'c1', type: 'visa', label: 'Visa •••• 4242', expiry: '12/27', isDefault: true }
-        ],
-        settings: {
-            requirePin: false,
-            biometric: false,
-            notifications: true,
-            promotions: false
-        }
+        cards: [],
+        settings: { requirePin: false, biometric: false, notifications: true, promotions: false },
+        loaded: false
     });
 
-    // ============================================================
-    // STORAGE
-    // ============================================================
+    function readJSON(key) {
+        try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; }
+    }
+    function writeJSON(key, v) {
+        try { v ? localStorage.setItem(key, JSON.stringify(v)) : localStorage.removeItem(key); } catch (e) {}
+    }
+
     function load() {
-        try {
-            const raw = localStorage.getItem(STORAGE_KEY);
-            if (!raw) {
-                const s = defaultState();
-                save(s);
-                return s;
-            }
-            const s = JSON.parse(raw);
-            // Migrate/backfill missing fields
-            const base = defaultState();
-            return Object.assign(base, s, {
-                settings: Object.assign(base.settings, s.settings || {}),
-                cards: Array.isArray(s.cards) ? s.cards : base.cards,
-                transactions: Array.isArray(s.transactions) ? s.transactions : []
-            });
-        } catch (e) {
-            console.warn('Wallet: failed to load, resetting.', e);
-            const s = defaultState();
-            save(s);
-            return s;
-        }
+        const s = defaultState();
+        const prefs = readJSON(PREFS_KEY) || {};
+        s.cards = Array.isArray(prefs.cards) ? prefs.cards : [];
+        s.settings = Object.assign(s.settings, prefs.settings || {});
+        const cached = readJSON(CACHE_KEY);
+        if (cached && window.API && window.API.isLoggedIn()) Object.assign(s, cached, { cards: s.cards, settings: s.settings });
+        return s;
     }
 
     function save(state) {
-        try {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-        } catch (e) {
-            console.warn('Wallet: failed to save.', e);
+        writeJSON(PREFS_KEY, { cards: state.cards, settings: state.settings });
+        if (state.loaded) {
+            const { cards, settings, ...rest } = state;
+            writeJSON(CACHE_KEY, rest);
         }
+    }
+
+    /** Maps a backend Transaction to the shape the history list renders. */
+    function mapTx(t) {
+        const isIn = CREDIT_TYPES.indexOf(t.type) !== -1;
+        const status = t.status === 'completed' ? 'success' : t.status === 'pending' ? 'pending' : 'failed';
+        const titles = {
+            deposit: 'Wallet Top Up', withdrawal: 'Withdrawal', purchase: 'Payment', refund: 'Refund',
+            loan_disbursement: 'Loan disbursement', loan_repayment: 'Loan repayment',
+            advert_payment: 'Advert payment', share_purchase: 'Share purchase', share_sale: 'Share sale'
+        };
+        return {
+            id: t._id,
+            type: isIn ? 'in' : (t.type === 'withdrawal' ? 'out' : 'pay'),
+            title: t.description || titles[t.type] || t.type,
+            amount: Number(t.amount) || 0,
+            status,
+            note: t.reference || '',
+            meta: t.provider || '',
+            timestamp: new Date(t.createdAt).getTime()
+        };
     }
 
     // ============================================================
@@ -74,12 +83,12 @@
 
         init: function () {
             this.state = load();
-            // Sync currency with global currency manager
-            if (window.currencyManager) {
-                this.state.currency = window.currencyManager.getCurrencyCode();
-                save(this.state);
-            }
             this.bindEvents();
+            window.addEventListener('zbs:login', () => this.sync());
+            window.addEventListener('zbs:logout', () => this.sync());
+            // Pick up admin confirmations of pending deposits/withdrawals.
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) this.sync(); });
+            this.sync();
             this.refreshAll();
             this.renderHistory();
             this.renderCards();
@@ -92,6 +101,7 @@
             return `ZMW ${Number(amount).toFixed(2)}`;
         },
         currencyCode: function () {
+            if (this.state && this.state.loaded) return this.state.currency;
             return window.currencyManager ? window.currencyManager.getCurrencyCode() : 'ZMW';
         },
 
@@ -101,113 +111,74 @@
 
         // ------ Persistence ------
         persist: function () {
-            this.state.currency = this.currencyCode();
             save(this.state);
             this.refreshAll();
             document.dispatchEvent(new CustomEvent('walletChanged', { detail: { state: this.state } }));
         },
 
-        // ------ Transaction logger ------
-        addTransaction: function ({ type, title, amount, status = 'success', note = '', meta = '' }) {
-            const tx = {
-                id: 'tx_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
-                type,               // 'in' | 'out' | 'send' | 'pay' | 'pending'
-                title,
-                amount: Number(amount),
-                status,             // 'success' | 'pending' | 'failed'
-                note,
-                meta,
-                timestamp: Date.now()
-            };
-            this.state.transactions.unshift(tx);
-            // Track totals
-            if (status === 'success') {
-                if (type === 'in') { this.state.moneyIn += Number(amount); }
-                if (type === 'out' || type === 'send' || type === 'pay') { this.state.moneyOut += Number(amount); }
+        /** Reloads balance + history from the server. Safe to call often. */
+        sync: function () {
+            if (!window.API || !window.API.isLoggedIn()) {
+                const keep = { cards: this.state.cards, settings: this.state.settings };
+                this.state = Object.assign(defaultState(), keep);
+                writeJSON(CACHE_KEY, null);
+                this.persist();
+                this.renderHistory();
+                return Promise.resolve(this.state);
             }
-            if (status === 'pending') {
-                this.state.pending += Number(amount);
-            }
-            this.persist();
-            this.renderHistory();
-            return tx;
-        },
-
-        // ------ Credit (top-up / receive) ------
-        credit: function (amount, { title = 'Wallet Top Up', note = '', meta = '' } = {}) {
-            amount = Number(amount);
-            if (amount <= 0) throw new Error('Amount must be positive.');
-            this.state.balance += amount;
-            this.addTransaction({ type: 'in', title, amount, status: 'success', note, meta });
-            return amount;
-        },
-
-        // ------ Debit (pay / withdraw / send) ------
-        debit: function (amount, { title = 'Payment', type = 'pay', note = '', meta = '', status = 'success' } = {}) {
-            amount = Number(amount);
-            if (amount <= 0) throw new Error('Amount must be positive.');
-            if (this.state.balance < amount) {
-                throw new Error('Insufficient wallet balance.');
-            }
-            this.state.balance -= amount;
-            this.addTransaction({ type, title, amount, status, note, meta });
-            return amount;
-        },
-
-        // ------ Withdraw (pending → out after 24h simulated) ------
-        withdraw: function (amount, { destination, method }) {
-            amount = Number(amount);
-            if (amount <= 0) throw new Error('Amount must be positive.');
-            if (this.state.balance < amount) throw new Error('Insufficient wallet balance.');
-            const fee = Math.max(2, amount * 0.01); // 1% min 2
-            const total = amount + fee;
-            if (this.state.balance < total) throw new Error('Insufficient balance to cover withdrawal fee.');
-
-            this.state.balance -= total;
-            this.state.pending += amount;
-            this.addTransaction({
-                type: 'out',
-                title: `Withdrawal → ${method === 'mobile' ? 'Mobile Money' : 'Bank'}`,
-                amount: amount,
-                status: 'pending',
-                note: destination,
-                meta: `Fee: ${this.format(fee)}`
-            });
-
-            // Simulate 24-hour settlement → mark success after 3s for demo
-            setTimeout(() => {
-                const pendingTx = this.state.transactions.find(
-                    t => t.type === 'out' && t.status === 'pending' && t.amount === amount
-                );
-                if (pendingTx) {
-                    pendingTx.status = 'success';
-                    this.state.pending = Math.max(0, this.state.pending - amount);
-                    this.state.moneyOut += amount;
+            if (this._syncing) return this._syncing;
+            this._syncing = Promise.all([window.API.wallet.get(), window.API.wallet.transactions({ limit: 50 })])
+                .then(([w, t]) => {
+                    const wallet = w.wallet || {};
+                    const txs = (t.items || []).map(mapTx);
+                    const st = this.state;
+                    st.balance = Number(wallet.balance) || 0;
+                    st.currency = wallet.currency || st.currency;
+                    st.isFrozen = !!wallet.isFrozen;
+                    st.accountNumber = wallet._id ? 'ZBS-' + String(wallet._id).slice(-10).toUpperCase() : '—';
+                    st.transactions = txs;
+                    st.pending = txs.filter(x => x.status === 'pending' && x.type === 'in').reduce((a, x) => a + x.amount, 0);
+                    st.moneyIn = txs.filter(x => x.status === 'success' && x.type === 'in').reduce((a, x) => a + x.amount, 0);
+                    st.moneyOut = txs.filter(x => x.status !== 'failed' && x.type !== 'in').reduce((a, x) => a + x.amount, 0);
+                    st.loaded = true;
                     this.persist();
-                    this.renderHistory();
-                }
-            }, 3000);
-
-            return { amount, fee };
+                    this.renderHistory(this._filter || 'all');
+                    // Keep the header/sidebar wallet widgets in app.js in step.
+                    if (typeof WalletController !== 'undefined') {
+                        try { WalletController.set({ balance: st.balance, currency: st.currency }); } catch (e) {}
+                    }
+                    return st;
+                })
+                .catch((err) => {
+                    console.warn('[Wallet] sync failed:', err.message);
+                    return this.state;
+                })
+                .finally(() => { this._syncing = null; });
+            return this._syncing;
         },
 
-        // ------ Send to another wallet ------
-        send: function (amount, { recipient, note }) {
-            amount = Number(amount);
-            if (amount <= 0) throw new Error('Amount must be positive.');
-            if (!recipient || recipient.length < 4) throw new Error('Invalid recipient wallet ID.');
-            if (this.state.balance < amount) throw new Error('Insufficient wallet balance.');
+        /**
+         * Starts a top-up. It is recorded as PENDING and the balance changes
+         * only after the payment is confirmed. Returns the API response.
+         */
+        credit: function (amount, { method = 'mtn' } = {}) {
+            return window.API.wallet.deposit(Number(amount), method).finally(() => this.sync());
+        },
 
-            this.state.balance -= amount;
-            this.addTransaction({
-                type: 'send',
-                title: `Sent to ${recipient.slice(0, 12)}`,
-                amount,
-                status: 'success',
-                note: note || '',
-                meta: 'P2P Transfer'
-            });
-            return amount;
+        /** Requests a withdrawal; the amount is held until paid out. */
+        withdraw: function (amount, { destination, method }) {
+            const dest = (method === 'mobile' ? 'Mobile Money: ' : 'Bank: ') + destination;
+            return window.API.wallet.withdraw(Number(amount), dest).finally(() => this.sync());
+        },
+
+        /** Wallet payments must go through a service (POST /api/payments) so they are recorded server-side. */
+        debit: function () {
+            throw new Error('Direct wallet debits are not supported. Pay through the payment gateway.');
+        },
+
+        /** Wallet-to-wallet transfers are not available on the server yet. */
+        send: function () {
+            return Promise.reject(new Error('Sending money to another wallet is not available yet.'));
         },
 
         // ------ Cards ------
@@ -225,15 +196,10 @@
             return card;
         },
 
-        // ------ Reset ------
+        // ------ Reset (local view only; server data is never deleted) ------
         reset: function () {
-            this.state = defaultState();
-            this.state.currency = this.currencyCode();
-            save(this.state);
-            this.refreshAll();
-            this.renderHistory();
-            this.renderCards();
-            this.syncSettingsUI();
+            writeJSON(CACHE_KEY, null);
+            this.sync();
         },
 
         // ============================================================
@@ -312,6 +278,7 @@
         },
 
         renderHistory: function (filter = 'all') {
+            this._filter = filter;
             const list = document.getElementById('walletHistoryList');
             const empty = document.getElementById('walletHistoryEmpty');
             if (!list) return;
@@ -596,6 +563,7 @@
         // ACTIONS
         // ============================================================
         confirmTopUp: function () {
+            if (!window.API || !window.API.requireLogin('🔒 Please sign in to top up')) return;
             const amountInput = document.getElementById('walletTopUpAmount');
             const amount = Number(amountInput && amountInput.value);
             if (!amount || amount < 10) {
@@ -603,24 +571,21 @@
                 return;
             }
             this.closeSub('walletTopUpModal');
+            const done = (details) => {
+                this.showToast(`⏳ Top-up of ${this.format(details.amount)} recorded — it will show in your balance once confirmed.`);
+                this.sync();
+            };
             if (!window.paymentGateway) {
-                // Fallback — credit directly
-                this.credit(amount, { title: 'Wallet Top Up (Direct)' });
-                this.showToast(`✅ Added ${this.format(amount)} to wallet`);
+                this.credit(amount).then(() => done({ amount }))
+                    .catch(err => this.showToast('❌ ' + window.API.errorMessage(err)));
                 return;
             }
             window.paymentGateway.open({
                 amount,
                 description: 'Wallet Top Up',
-                onSuccess: (details) => {
-                    this.credit(details.amount, {
-                        title: 'Wallet Top Up',
-                        note: `via ${details.method}`,
-                        meta: 'Top Up'
-                    });
-                    this.showToast(`✅ Added ${this.format(details.amount)} to your wallet`);
-                    this.refreshAll();
-                }
+                mode: 'deposit',
+                onPending: done,
+                onSuccess: done
             });
         },
 
@@ -649,17 +614,17 @@
                 }
             };
 
+            if (!window.API || !window.API.requireLogin('🔒 Please sign in to withdraw')) return;
             if (!amount || amount < 10) return showError('Minimum withdrawal is ' + this.format(10));
             if (!destination) return showError('Please enter a destination.');
             if (amount > this.state.balance) return showError('Insufficient balance.');
 
-            try {
-                const result = this.withdraw(amount, { destination, method });
-                showSuccess(`✅ Withdrawal of ${this.format(result.amount)} requested. Fee: ${this.format(result.fee)}. Processing within 24h.`);
-                setTimeout(() => this.closeSub('walletWithdrawModal'), 1800);
-            } catch (err) {
-                showError(err.message);
-            }
+            this.withdraw(amount, { destination, method })
+                .then(() => {
+                    showSuccess(`✅ Withdrawal of ${this.format(amount)} requested. The amount is held and will be paid out after review.`);
+                    setTimeout(() => this.closeSub('walletWithdrawModal'), 2000);
+                })
+                .catch(err => showError(window.API.errorMessage(err)));
         },
 
         confirmSend: function () {
@@ -691,13 +656,8 @@
             if (!amount || amount < 1) return showError('Enter a valid amount.');
             if (recipient === this.state.accountNumber) return showError('You cannot send to yourself.');
 
-            try {
-                this.send(amount, { recipient, note });
-                showSuccess(`✅ Sent ${this.format(amount)} to ${recipient}.`);
-                setTimeout(() => this.closeSub('walletSendModal'), 1500);
-            } catch (err) {
-                showError(err.message);
-            }
+            void showSuccess;
+            this.send(amount, { recipient, note }).catch(err => showError(err.message));
         },
 
         addCardPrompt: function () {
@@ -709,9 +669,8 @@
         },
 
         confirmReset: function () {
-            if (!confirm('Reset wallet? This will delete all transactions and reset balance to 0.')) return;
             this.reset();
-            this.showToast('Wallet reset');
+            this.showToast('Wallet refreshed from the server');
         },
 
         showToast: function (msg) {
@@ -762,7 +721,7 @@
                         <strong style="color:#14532d;" id="pgWalletBalance">—</strong>
                     </div>
                     <small style="display:block; margin-top:6px; color:#94a3b8; font-size:0.72rem; text-align:center;">
-                        Funds will be deducted instantly.
+                        Funds are deducted when you confirm.
                     </small>
                 </div>
             `
@@ -781,53 +740,21 @@
             }, 50);
         };
 
-        // Wrap processPayment to handle wallet debiting
+        // Paying with the wallet goes through the gateway's normal API call
+        // (POST /api/payments with method 'wallet'); just check the balance first.
         const origProcess = pg.processPayment.bind(pg);
         pg.processPayment = function () {
             const selected = document.querySelector('#paymentGatewayModal input[name="paymentMethod"]:checked');
             if (selected && selected.value === 'wallet') {
-                // Validate wallet balance
-                if (!window.wallet) {
-                    pg.showFeedback('Wallet not available.', 'error');
+                if (pg.mode === 'deposit') {
+                    pg.showFeedback('Choose mobile money, card or bank to top up your wallet.', 'error');
                     return;
                 }
-                if (window.wallet.getBalance() < pg.currentAmount) {
+                if (window.wallet && window.wallet.getBalance() < pg.currentAmount) {
                     pg.showFeedback('Insufficient wallet balance. Please top up.', 'error');
                     return;
                 }
-                // Debit wallet and simulate success
-                pg.feedbackEl.hidden = true;
-                pg.payBtn.disabled = true;
-                pg.payBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
-
-                setTimeout(() => {
-                    try {
-                        window.wallet.debit(pg.currentAmount, {
-                            title: pg.currentDescription,
-                            type: 'pay',
-                            note: 'Paid via Wallet',
-                            meta: 'Wallet Payment'
-                        });
-                        pg.showFeedback('Payment successful!', 'success');
-                        setTimeout(() => {
-                            if (pg.onSuccess) {
-                                pg.onSuccess({
-                                    amount: pg.currentAmount,
-                                    description: pg.currentDescription,
-                                    method: 'wallet',
-                                    currency: window.currencyManager ? window.currencyManager.getCurrencyCode() : 'ZMW'
-                                });
-                            }
-                            pg.close();
-                        }, 1200);
-                    } catch (err) {
-                        pg.showFeedback(err.message || 'Payment failed.', 'error');
-                        pg.reset();
-                    }
-                }, 800);
-                return;
             }
-            // Not wallet — use original flow
             return origProcess();
         };
     });

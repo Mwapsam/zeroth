@@ -13,6 +13,9 @@ async function requireAuth(req, res, next) {
     if (!user || !user.isActive) {
       return res.status(401).json({ success: false, message: 'Invalid or inactive user' });
     }
+    if ((payload.tv || 0) !== (user.tokenVersion || 0)) {
+      return res.status(401).json({ success: false, message: 'Session expired, please log in again' });
+    }
     req.user = user;
     next();
   } catch (err) {
@@ -29,7 +32,7 @@ async function optionalAuth(req, res, next) {
       req.authPayload = payload;
       // Legacy controllers read req.user when a caller happens to be signed in.
       const user = await User.findById(payload.sub);
-      if (user && user.isActive) req.user = user;
+      if (user && user.isActive && (payload.tv || 0) === (user.tokenVersion || 0)) req.user = user;
     } catch (_) {
       /* ignore: treat as anonymous */
     }

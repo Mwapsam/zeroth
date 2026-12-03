@@ -1,17 +1,25 @@
 /*
- * Wallet bridge for the legacy controllers (payments, etf, bets).
+ * Single money path for the whole API.
  *
- * The v3 data model keeps balances in models/Wallet.js and an audit trail in
- * models/Transaction.js. Legacy code used to mutate `user.wallet.balance`
- * directly; it now goes through these helpers so every balance change is
- * reflected in the same wallet the /api/wallet endpoints read.
+ * Balances live in models/Wallet.js and the audit trail in
+ * models/Transaction.js. Every balance change MUST go through debit()/credit()
+ * here so that:
+ *   - the balance change is atomic (conditional $inc, no read-modify-write),
+ *   - a wallet can never go negative or be moved while frozen,
+ *   - every change has a Transaction row; if writing that row fails the
+ *     balance change is reversed so money never moves without a record.
  */
 const Wallet = require('../models/Wallet');
 const Transaction = require('../models/Transaction');
 const { TX_TYPES, TX_STATUS, CURRENCIES } = require('../config/constants');
 const { generateRef } = require('./helpers');
+const logger = require('./logger');
 
-const round2 = (n) => Math.round(n * 100) / 100;
+const round2 = (n) => Math.round(Number(n) * 100) / 100;
+
+function httpError(status, message) {
+  return Object.assign(new Error(message), { status });
+}
 
 /** Returns the user's wallet, creating it on first use. */
 async function getWallet(user) {
@@ -25,58 +33,137 @@ async function getWallet(user) {
   );
 }
 
-async function record(wallet, type, amount, description, metadata) {
+async function writeTx(wallet, type, amount, opts) {
   return Transaction.create({
     user: wallet.user,
     wallet: wallet._id,
     type,
-    status: TX_STATUS.COMPLETED,
+    status: opts.status || TX_STATUS.COMPLETED,
     amount,
     currency: wallet.currency,
-    reference: generateRef('TX'),
-    description: description && String(description).slice(0, 300),
-    metadata,
+    reference: opts.reference || generateRef('TX'),
+    provider: opts.provider,
+    providerRef: opts.providerRef,
+    description: opts.description && String(opts.description).slice(0, 300),
+    metadata: opts.metadata,
     balanceAfter: wallet.balance
   });
 }
 
-/**
- * Atomically debits the wallet. Throws an Error with status 400 and
- * message 'Insufficient wallet balance' if funds are short or the wallet
- * is frozen, so callers can surface it as-is.
- */
-async function debit(user, amount, { type = TX_TYPES.PURCHASE, description, metadata } = {}) {
-  const amt = round2(Number(amount));
-  if (!(amt > 0)) throw Object.assign(new Error('Invalid amount'), { status: 400 });
+async function applyDelta(user, delta, type, opts) {
   const existing = await getWallet(user);
-  const wallet = await Wallet.findOneAndUpdate(
-    { _id: existing._id, isFrozen: false, balance: { $gte: amt } },
-    { $inc: { balance: -amt } },
-    { new: true }
-  );
+  const filter = { _id: existing._id };
+  if (!opts.allowFrozen) filter.isFrozen = false;
+  if (delta < 0) filter.balance = { $gte: -delta };
+
+  const wallet = await Wallet.findOneAndUpdate(filter, { $inc: { balance: delta } }, { new: true });
   if (!wallet) {
-    throw Object.assign(new Error('Insufficient wallet balance'), { status: 400 });
+    if (existing.isFrozen && !opts.allowFrozen) throw httpError(403, 'Wallet is frozen');
+    throw httpError(400, 'Insufficient wallet balance');
   }
-  await record(wallet, type, amt, description, metadata);
-  return wallet;
+  try {
+    const tx = await writeTx(wallet, type, Math.abs(delta), opts);
+    return { wallet, tx };
+  } catch (err) {
+    // Compensate: never leave money moved without an audit record.
+    await Wallet.updateOne({ _id: wallet._id }, { $inc: { balance: -delta } }).catch((e) =>
+      logger.error('walletBridge compensation failed', e)
+    );
+    throw err;
+  }
 }
 
-async function credit(user, amount, { type = TX_TYPES.DEPOSIT, description, metadata } = {}) {
-  const amt = round2(Number(amount));
-  if (!(amt > 0)) throw Object.assign(new Error('Invalid amount'), { status: 400 });
-  const existing = await getWallet(user);
-  const wallet = await Wallet.findByIdAndUpdate(
-    existing._id,
-    { $inc: { balance: amt } },
+/**
+ * Atomically debits the wallet. Throws status 400 'Insufficient wallet balance'
+ * or 403 'Wallet is frozen'. Returns { wallet, tx }.
+ */
+async function debitTx(user, amount, { type = TX_TYPES.PURCHASE, ...opts } = {}) {
+  const amt = round2(amount);
+  if (!(amt > 0)) throw httpError(400, 'Invalid amount');
+  return applyDelta(user, -amt, type, opts);
+}
+
+/** Atomically credits the wallet. Returns { wallet, tx }. */
+async function creditTx(user, amount, { type = TX_TYPES.DEPOSIT, ...opts } = {}) {
+  const amt = round2(amount);
+  if (!(amt > 0)) throw httpError(400, 'Invalid amount');
+  return applyDelta(user, amt, type, opts);
+}
+
+/**
+ * Records a deposit that has NOT been paid yet (no balance change).
+ * The balance is only credited by confirmPendingDeposit().
+ */
+async function createPendingDeposit(user, amount, opts = {}) {
+  const amt = round2(amount);
+  if (!(amt > 0)) throw httpError(400, 'Invalid amount');
+  const wallet = await getWallet(user);
+  if (wallet.isFrozen) throw httpError(403, 'Wallet is frozen');
+  const tx = await writeTx(wallet, TX_TYPES.DEPOSIT, amt, { ...opts, status: TX_STATUS.PENDING });
+  return { wallet, tx };
+}
+
+/**
+ * Settles a pending transaction exactly once.
+ *  - deposit  + approve -> credit wallet, tx completed
+ *  - deposit  + reject  -> tx failed (no balance change)
+ *  - withdrawal + approve -> tx completed (funds were already held/debited)
+ *  - withdrawal + reject  -> refund held funds, tx reversed
+ * The status flip is a conditional update so concurrent calls cannot double-settle.
+ */
+async function settlePending(txId, approve, { note } = {}) {
+  const nextStatus = approve
+    ? TX_STATUS.COMPLETED
+    : null; // computed per type below
+  const current = await Transaction.findById(txId);
+  if (!current) throw httpError(404, 'Transaction not found');
+  if (current.status !== TX_STATUS.PENDING) throw httpError(409, `Transaction already ${current.status}`);
+  if (![TX_TYPES.DEPOSIT, TX_TYPES.WITHDRAWAL].includes(current.type)) {
+    throw httpError(400, 'Only deposits and withdrawals can be settled');
+  }
+
+  const status =
+    nextStatus || (current.type === TX_TYPES.DEPOSIT ? TX_STATUS.FAILED : TX_STATUS.REVERSED);
+  const tx = await Transaction.findOneAndUpdate(
+    { _id: txId, status: TX_STATUS.PENDING },
+    { $set: { status, 'metadata.settledAt': new Date(), 'metadata.note': note } },
     { new: true }
   );
-  await record(wallet, type, amt, description, metadata);
-  return wallet;
+  if (!tx) throw httpError(409, 'Transaction already settled');
+
+  const delta =
+    (tx.type === TX_TYPES.DEPOSIT && approve && tx.amount) ||
+    (tx.type === TX_TYPES.WITHDRAWAL && !approve && tx.amount) ||
+    0;
+  if (!delta) return { tx, wallet: await Wallet.findById(tx.wallet) };
+
+  const wallet = await Wallet.findByIdAndUpdate(tx.wallet, { $inc: { balance: delta } }, { new: true });
+  if (!wallet) {
+    await Transaction.updateOne({ _id: tx._id }, { $set: { status: TX_STATUS.PENDING } });
+    throw httpError(404, 'Wallet not found');
+  }
+  tx.balanceAfter = wallet.balance;
+  await tx.save();
+  return { tx, wallet };
 }
+
+// Back-compat wrappers returning only the wallet.
+const debit = async (...a) => (await debitTx(...a)).wallet;
+const credit = async (...a) => (await creditTx(...a)).wallet;
 
 /** Shape compatible with the legacy `user.wallet` response field. */
 function toLegacy(wallet) {
   return { balance: wallet.balance, currency: wallet.currency };
 }
 
-module.exports = { getWallet, debit, credit, toLegacy };
+module.exports = {
+  getWallet,
+  debit,
+  credit,
+  debitTx,
+  creditTx,
+  createPendingDeposit,
+  settlePending,
+  toLegacy,
+  round2
+};

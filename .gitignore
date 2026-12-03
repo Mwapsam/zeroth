@@ -5,3 +5,5 @@ certbot/
 *connection string*.txt
 frontend/credentials/
 .env
+
+node_modules/

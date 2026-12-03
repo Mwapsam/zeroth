@@ -30,9 +30,17 @@ if (process.env.NODE_ENV === 'production') {
     console.error('❌ seed.js must NOT run in production. Aborting.');
     process.exit(1);
 }
+// The seed DELETES every collection first: require an explicit opt-in.
+if (process.env.ALLOW_SEED !== 'true') {
+    console.error('❌ seed.js wipes the database. Re-run with ALLOW_SEED=true to confirm.');
+    process.exit(1);
+}
 
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
+const crypto = require('crypto');
+// Fresh random demo passwords on every run (printed once at the end).
+const randomPassword = () => crypto.randomBytes(9).toString('base64url');
 const connectDB = require('../config/database');
 const { closeDB } = require('../config/database');
 
@@ -43,7 +51,8 @@ const Partner = require('../models/Partner');
 const { ETFCompany, ETFExchange } = require('../models/ETF');
 const { Consultant } = require('../models/Consultation');
 const Institution = require('../models/Institution'); // v3 schema (served by /api/education)
-const { LibraryBook } = require('../models/Education');
+const EducationResource = require('../models/EducationResource'); // served by /api/education/library
+const { UPLOAD_DIR } = require('../middleware/upload');
 const Wallet = require('../models/Wallet');
 const Transaction = require('../models/Transaction');
 const {
@@ -88,6 +97,28 @@ async function safeInsert(Model, name, docs) {
    MAIN
    ============================================================ */
 
+/** Minimal valid one-page PDF showing a title (for sample library books). */
+function placeholderPdf(title) {
+    const NL = '\n';
+    const text = String(title).replace(/[()\\]/g, '');
+    const stream = `BT /F1 20 Tf 72 720 Td (${text}) Tj ET`;
+    const objs = [
+        '<< /Type /Catalog /Pages 2 0 R >>',
+        '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+        ['<< /Length ' + stream.length + ' >>', 'stream', stream, 'endstream'].join(NL),
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+    ];
+    let out = '%PDF-1.4' + NL;
+    const offsets = [];
+    objs.forEach((o, i) => { offsets.push(out.length); out += [`${i + 1} 0 obj`, o, 'endobj', ''].join(NL); });
+    const xref = out.length;
+    out += ['xref', `0 ${objs.length + 1}`, '0000000000 65535 f '].join(NL) + NL;
+    offsets.forEach((off) => { out += `${String(off).padStart(10, '0')} 00000 n ` + NL; });
+    out += ['trailer', `<< /Size ${objs.length + 1} /Root 1 0 R >>`, 'startxref', String(xref), '%%EOF', ''].join(NL);
+    return Buffer.from(out, 'latin1');
+}
+
 async function seedDatabase() {
     try {
         console.log('');
@@ -111,7 +142,7 @@ async function seedDatabase() {
             safeDelete(Institution, 'Institution'),
             safeDelete(Wallet, 'Wallet'),
             safeDelete(Transaction, 'Transaction'),
-            safeDelete(LibraryBook, 'LibraryBook'),
+            safeDelete(EducationResource, 'EducationResource'),
             safeDelete(ConstructionService, 'ConstructionService'),
             safeDelete(ConstructionCompany, 'ConstructionCompany'),
             safeDelete(Contractor, 'Contractor'),
@@ -130,12 +161,12 @@ async function seedDatabase() {
         console.log('👥 Creating users…');
 
         const RAW_USERS = [
-            { name: 'Admin User',      email: 'admin@zeroth.com',     password: 'admin123',    phone: '+260979052929', country: 'ZM', role: 'admin',    isVerified: true },
-            { name: 'Demo User',       email: 'demo@zeroth.com',      password: 'demo123',     phone: '+260971234567', country: 'ZM', role: 'user',     isVerified: true },
-            { name: 'ZBS Vendor',      email: 'vendor@zeroth.com',    password: 'vendor123',   phone: '+260971111111', country: 'ZM', role: 'vendor',   isVerified: true },
-            { name: 'ZBS Landlord',    email: 'landlord@zeroth.com',  password: 'landlord123', phone: '+260972222222', country: 'ZM', role: 'landlord', isVerified: true },
-            { name: 'Chanda Mwape',    email: 'chanda@zeroth.com',    password: 'chanda123',   phone: '+260971234000', country: 'ZM', role: 'user',     isVerified: true },
-            { name: 'Naledi Banda',    email: 'naledi@zeroth.com',    password: 'naledi123',   phone: '+260971234111', country: 'ZM', role: 'user',     isVerified: true }
+            { name: 'Admin User',      email: 'admin@zeroth.com',     password: randomPassword(),    phone: '+260979052929', country: 'ZM', role: 'admin',    isVerified: true },
+            { name: 'Demo User',       email: 'demo@zeroth.com',      password: randomPassword(),     phone: '+260971234567', country: 'ZM', role: 'user',     isVerified: true },
+            { name: 'ZBS Vendor',      email: 'vendor@zeroth.com',    password: randomPassword(),   phone: '+260971111111', country: 'ZM', role: 'vendor',   isVerified: true },
+            { name: 'ZBS Landlord',    email: 'landlord@zeroth.com',  password: randomPassword(), phone: '+260972222222', country: 'ZM', role: 'landlord', isVerified: true },
+            { name: 'Chanda Mwape',    email: 'chanda@zeroth.com',    password: randomPassword(),   phone: '+260971234000', country: 'ZM', role: 'user',     isVerified: true },
+            { name: 'Naledi Banda',    email: 'naledi@zeroth.com',    password: randomPassword(),   phone: '+260971234111', country: 'ZM', role: 'user',     isVerified: true }
         ];
 
         const hashedUsers = await Promise.all(
@@ -160,6 +191,7 @@ async function seedDatabase() {
 
         const vendor = users.find((u) => u.email === 'vendor@zeroth.com') || users[2];
         const landlord = users.find((u) => u.email === 'landlord@zeroth.com') || users[3];
+        const adminUser = users.find((u) => u.role === 'admin');
 
         /* ---------- 3. Services ---------- */
         console.log('');
@@ -320,11 +352,19 @@ async function seedDatabase() {
             }
         ]);
 
-        await safeInsert(LibraryBook, 'LibraryBook', [
-            { title: 'Intro to Financial Markets',    author: 'J. Chanda',  category: 'Finance',    level: 'College', isFree: true,  description: 'A beginner-friendly intro to capital markets.' },
-            { title: 'Modern Farming in Africa',      author: 'P. Mwansa',  category: 'Agriculture', level: 'All',     isFree: false, price: 120, description: 'Practical guide for smallholder farmers.' },
-            { title: 'Programming with JavaScript',   author: 'M. Zulu',    category: 'Technology', level: 'College', isFree: true,  description: 'From zero to full-stack fundamentals.' }
-        ]);
+        // Sample books get a one-page placeholder PDF so downloads work.
+        const books = [
+            { title: 'Intro to Financial Markets',  author: 'J. Chanda', category: 'Finance',     price: 0 },
+            { title: 'Modern Farming in Africa',    author: 'P. Mwansa', category: 'Agriculture', price: 120 },
+            { title: 'Programming with JavaScript', author: 'M. Zulu',   category: 'Technology',  price: 0 }
+        ];
+        const pdfDir = require('path').join(UPLOAD_DIR, 'pdfs');
+        require('fs').mkdirSync(pdfDir, { recursive: true });
+        await safeInsert(EducationResource, 'EducationResource', books.map((b, i) => {
+            const fileName = `seed-book-${i + 1}.pdf`;
+            require('fs').writeFileSync(require('path').join(pdfDir, fileName), placeholderPdf(b.title));
+            return { ...b, uploader: adminUser?._id, pdfUrl: `/uploads/pdfs/${fileName}`, fileName: `${b.title}.pdf` };
+        }));
 
         /* ---------- 8. Construction ---------- */
         console.log('');
@@ -455,11 +495,8 @@ async function seedDatabase() {
         console.log('');
         console.log('✅ Seeding complete.');
         console.log('');
-        console.log('Login credentials:');
-        console.log('  admin     admin@zeroth.com     / admin123');
-        console.log('  user      demo@zeroth.com      / demo123');
-        console.log('  vendor    vendor@zeroth.com    / vendor123');
-        console.log('  landlord  landlord@zeroth.com  / landlord123');
+        console.log('Login credentials (random, shown once — store them now):');
+        RAW_USERS.forEach((u) => console.log(`  ${u.role.padEnd(9)} ${u.email.padEnd(22)} / ${u.password}`));
         console.log('');
 
         await closeDB();

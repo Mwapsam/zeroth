@@ -11,21 +11,6 @@ const walletSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-walletSchema.methods.credit = async function (amount) {
-  if (amount <= 0) throw new Error('Credit amount must be positive');
-  this.balance = Math.round((this.balance + amount) * 100) / 100;
-  return this.save();
-};
-
-walletSchema.methods.debit = async function (amount) {
-  if (amount <= 0) throw new Error('Debit amount must be positive');
-  if (this.balance < amount) {
-    const err = new Error('Insufficient wallet balance');
-    err.status = 402;
-    throw err;
-  }
-  this.balance = Math.round((this.balance - amount) * 100) / 100;
-  return this.save();
-};
+// Balance changes go through utils/walletBridge.js (atomic $inc + Transaction).
 
 module.exports = mongoose.model('Wallet', walletSchema);

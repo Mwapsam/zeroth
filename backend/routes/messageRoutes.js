@@ -4,7 +4,7 @@
 const router = require('express').Router();
 const ctrl = require('../controllers/messageController');
 const { requireAuth } = require('../middleware/auth');
-const { uploadSingle } = require('../middleware/upload');
+const { mediaUpload } = require('../middleware/upload');
 
 router.use(requireAuth);
 
@@ -16,7 +16,7 @@ router.get('/unread-count',  ctrl.unreadCount);
 router.post('/mark-all-read', ctrl.markAllRead);
 
 /* Attachments */
-router.post('/upload', uploadSingle('file'), ctrl.uploadAttachment);
+router.post('/upload', mediaUpload.single('file'), ctrl.uploadAttachment);
 
 /* Per-message read receipt */
 router.post('/:id/read', ctrl.markRead);

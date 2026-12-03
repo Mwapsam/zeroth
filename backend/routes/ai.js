@@ -2,7 +2,8 @@ const express = require('express');
 const { body } = require('express-validator');
 const router = express.Router();
 
-const { optionalAuth } = require('../middleware/auth');
+const { requireAuth } = require('../middleware/auth');
+const { aiLimiter } = require('../middleware/rateLimiter');
 const { asyncHandler } = require('../middleware/errorHandler');
 const { handleValidation } = require('../middleware/validate');
 const logger = require('../utils/logger');
@@ -17,11 +18,21 @@ Currency context: Zambia (ZMW). Keep replies under 200 words unless asked.`;
 
 router.post(
   '/chat',
-  optionalAuth,
-  [body('message').notEmpty().isLength({ max: 2000 })],
+  requireAuth,
+  aiLimiter,
+  [
+    body('message').isString().trim().notEmpty().isLength({ max: 2000 }),
+    body('context.level').optional().isString().isLength({ max: 40 }),
+    body('context.subject').optional().isString().isLength({ max: 60 })
+  ],
   handleValidation,
   asyncHandler(async (req, res) => {
     const { message } = req.body;
+    const ctx = req.body.context || {};
+    const tutorHint = ctx.level || ctx.subject
+      ? `
+The user is a ${ctx.level || 'general'} student asking about ${ctx.subject || 'any subject'}; explain step by step at that level.`
+      : '';
 
     if (!process.env.AI_API_KEY) {
       // Fallback local reply
@@ -32,8 +43,16 @@ router.post(
       });
     }
 
+    if (!process.env.AI_API_URL) {
+      logger.error('AI_API_KEY is set but AI_API_URL is missing');
+      return res.status(503).json({ success: false, message: 'AI assistant is not configured' });
+    }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), Number(process.env.AI_TIMEOUT_MS || 20000));
     try {
       const r = await fetch(process.env.AI_API_URL, {
+        signal: controller.signal,
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -42,7 +61,7 @@ router.post(
         body: JSON.stringify({
           model: process.env.AI_MODEL || 'gpt-4o-mini',
           messages: [
-            { role: 'system', content: SYSTEM_PROMPT },
+            { role: 'system', content: SYSTEM_PROMPT + tutorHint },
             { role: 'user', content: message }
           ],
           temperature: 0.4,
@@ -54,12 +73,13 @@ router.post(
       const reply = data.choices?.[0]?.message?.content?.trim() || 'Sorry, I could not generate a reply.';
       res.json({ success: true, reply, source: 'ai' });
     } catch (err) {
-      logger.error('AI chat error', err);
-      res.json({
-        success: true,
-        reply: 'Our AI assistant is temporarily unavailable. Please try again shortly or contact support.',
-        source: 'fallback'
+      logger.error('AI chat error', err.message);
+      res.status(502).json({
+        success: false,
+        message: 'Our AI assistant is temporarily unavailable. Please try again shortly.'
       });
+    } finally {
+      clearTimeout(timer);
     }
   })
 );

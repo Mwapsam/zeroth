@@ -1,16 +1,15 @@
 const express = require('express');
-const { body } = require('express-validator');
+const { body, param } = require('express-validator');
 const router = express.Router();
-const mongoose = require('mongoose');
 
 const ShareApplication = require('../models/ShareApplication');
 const ShareHolding = require('../models/ShareHolding');
-const Wallet = require('../models/Wallet');
-const Transaction = require('../models/Transaction');
+const walletBridge = require('../utils/walletBridge');
+const notify = require('../utils/notify');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/errorHandler');
 const { handleValidation } = require('../middleware/validate');
-const { SHARE_COMPANIES, TX_TYPES, TX_STATUS } = require('../config/constants');
+const { SHARE_COMPANIES, TX_TYPES } = require('../config/constants');
 
 function priceFor(company) {
   return SHARE_COMPANIES[company];
@@ -72,63 +71,95 @@ router.get('/my-holdings', requireAuth, asyncHandler(async (req, res) => {
   res.json({ success: true, items });
 }));
 
-// Admin: review application
+// Admin: review application.
+// Allowed transitions; 'completed' charges the wallet and issues shares exactly once.
+const SHARE_TRANSITIONS = {
+  pending: ['approved', 'rejected', 'paid', 'completed'],
+  approved: ['rejected', 'paid', 'completed'],
+  paid: ['completed', 'rejected'],
+  rejected: [],
+  completed: []
+};
+
 router.patch(
   '/applications/:id',
   requireAuth,
   requireRole('admin'),
-  [body('status').isIn(['pending', 'approved', 'rejected', 'paid', 'completed'])],
+  [
+    param('id').isMongoId(),
+    body('status').isIn(['pending', 'approved', 'rejected', 'paid', 'completed']),
+    body('adminNote').optional().isString().isLength({ max: 500 })
+  ],
   handleValidation,
   asyncHandler(async (req, res) => {
-    const app = await ShareApplication.findById(req.params.id);
-    if (!app) return res.status(404).json({ success: false, message: 'Application not found' });
-
-    const session = await mongoose.startSession();
-    try {
-      await session.withTransaction(async () => {
-        app.status = req.body.status;
-        app.adminNote = req.body.adminNote || app.adminNote;
-        app.reviewedBy = req.user._id;
-        app.reviewedAt = new Date();
-        await app.save({ session });
-
-        if (req.body.status === 'completed' && app.user) {
-          const wallet = await Wallet.findOne({ user: app.user }).session(session);
-          if (wallet && wallet.balance >= app.totalAmount) {
-            await wallet.debit(app.totalAmount);
-            await Transaction.create([{
-              user: app.user,
-              wallet: wallet._id,
-              type: TX_TYPES.SHARE_PURCHASE,
-              status: TX_STATUS.COMPLETED,
-              amount: app.totalAmount,
-              currency: wallet.currency,
-              description: `Purchase ${app.quantity} shares of ${app.company}`,
-              balanceAfter: wallet.balance
-            }], { session });
-
-            const existing = await ShareHolding.findOne({ user: app.user, company: app.company }).session(session);
-            if (existing) {
-              const totalShares = existing.shares + app.quantity;
-              existing.averagePrice = ((existing.averagePrice * existing.shares) + (app.pricePerShare * app.quantity)) / totalShares;
-              existing.shares = totalShares;
-              existing.lastUpdated = new Date();
-              await existing.save({ session });
-            } else {
-              await ShareHolding.create([{
-                user: app.user,
-                company: app.company,
-                shares: app.quantity,
-                averagePrice: app.pricePerShare
-              }], { session });
-            }
-          }
-        }
-      });
-    } finally {
-      session.endSession();
+    const next = req.body.status;
+    const current = await ShareApplication.findById(req.params.id);
+    if (!current) return res.status(404).json({ success: false, message: 'Application not found' });
+    if (!(SHARE_TRANSITIONS[current.status] || []).includes(next)) {
+      return res.status(409).json({ success: false, message: `Cannot move from ${current.status} to ${next}` });
     }
 
+    // Conditional flip on the status we just read: concurrent reviews cannot both win.
+    const review = {
+      status: next,
+      adminNote: req.body.adminNote || current.adminNote,
+      reviewedBy: req.user._id,
+      reviewedAt: new Date()
+    };
+    const app = await ShareApplication.findOneAndUpdate(
+      { _id: current._id, status: current.status },
+      { $set: review },
+      { new: true }
+    );
+    if (!app) return res.status(409).json({ success: false, message: 'Application was changed by someone else' });
+
+    if (next === 'completed') {
+      if (!app.user) {
+        await ShareApplication.updateOne({ _id: app._id }, { $set: { status: current.status } });
+        return res.status(400).json({ success: false, message: 'Application has no linked user account' });
+      }
+      try {
+        await walletBridge.debit(app.user, app.totalAmount, {
+          type: TX_TYPES.SHARE_PURCHASE,
+          description: `Purchase ${app.quantity} shares of ${app.company}`,
+          metadata: { shareApplication: app._id }
+        });
+      } catch (err) {
+        await ShareApplication.updateOne({ _id: app._id }, { $set: { status: current.status } });
+        return res.status(err.status || 400).json({ success: false, message: err.message });
+      }
+
+      // Weighted average price via a pipeline update so it is atomic.
+      await ShareHolding.updateOne(
+        { user: app.user, company: app.company },
+        [
+          {
+            $set: {
+              averagePrice: {
+                $divide: [
+                  {
+                    $add: [
+                      { $multiply: [{ $ifNull: ['$averagePrice', 0] }, { $ifNull: ['$shares', 0] }] },
+                      app.pricePerShare * app.quantity
+                    ]
+                  },
+                  { $add: [{ $ifNull: ['$shares', 0] }, app.quantity] }
+                ]
+              },
+              shares: { $add: [{ $ifNull: ['$shares', 0] }, app.quantity] },
+              lastUpdated: '$$NOW'
+            }
+          }
+        ],
+        { upsert: true }
+      );
+    }
+
+    await notify(app.user, {
+      title: 'Share application update',
+      message: `Your application for ${app.quantity} ${app.company} shares is now ${app.status}.`,
+      category: 'application'
+    });
     res.json({ success: true, application: app });
   })
 );

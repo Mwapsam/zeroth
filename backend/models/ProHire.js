@@ -10,6 +10,12 @@ const proHireSchema = new mongoose.Schema(
     price: { type: Number, min: 0 },
     currency: { type: String, default: 'ZMW' },
     location: String,
+    specialty: { type: String, maxlength: 150 },
+    unit: { type: String, maxlength: 30 },
+    years: { type: Number, min: 0, max: 80 },
+    city: { type: String, maxlength: 80 },
+    lat: Number,
+    lng: Number,
     contactPhone: { type: String, maxlength: 40 },
     images: [String],
     isActive: { type: Boolean, default: true, index: true }

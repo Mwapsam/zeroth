@@ -1,8 +1,13 @@
 /* ============================================================
    HARDWARE CONTROLLER
    ============================================================ */
+const escapeRegex = require('../utils/escapeRegex');
 const HardwareItem = require('../models/HardwareItem');
 const { asyncHandler, paginate, distanceKm } = require('../utils/helpers');
+
+const HW_FIELDS = ['shop', 'shopName', 'name', 'code', 'category', 'subcategory', 'description', 'price', 'unit', 'stock', 'images', 'coverImage', 'location', 'contact', 'listingType', 'tags'];
+const pick = (obj, keys) =>
+    keys.reduce((out, k) => (obj && obj[k] !== undefined ? { ...out, [k]: obj[k] } : out), {});
 
 /* ============================================================
    LIST
@@ -23,8 +28,8 @@ exports.list = asyncHandler(async (req, res) => {
     }
     if (q) {
         filter.$or = [
-            { name: { $regex: q, $options: 'i' } },
-            { description: { $regex: q, $options: 'i' } }
+            { name: { $regex: escapeRegex(q), $options: 'i' } },
+            { description: { $regex: escapeRegex(q), $options: 'i' } }
         ];
     }
 
@@ -81,7 +86,8 @@ exports.create = asyncHandler(async (req, res) => {
     }
 
     const item = await HardwareItem.create({
-        ...(req.body || {}),
+        ...pick(req.body, HW_FIELDS),
+        ...(req.user.role === 'admin' && req.body.isFeatured !== undefined && { isFeatured: !!req.body.isFeatured }),
         vendor: req.user._id,
         listingType: req.body?.listingType || 'hardware'
     });
@@ -99,9 +105,13 @@ exports.update = asyncHandler(async (req, res) => {
         return res.status(401).json({ success: false, message: 'Not authenticated' });
     }
 
+    const filter = { _id: req.params.id };
+    if (req.user.role !== 'admin') filter.vendor = req.user._id;
+    const update = pick(req.body, HW_FIELDS);
+    if (req.user.role === 'admin' && req.body.isFeatured !== undefined) update.isFeatured = !!req.body.isFeatured;
     const item = await HardwareItem.findOneAndUpdate(
-        { _id: req.params.id, vendor: req.user._id },
-        req.body || {},
+        filter,
+        { $set: update },
         { new: true, runValidators: true }
     );
 
