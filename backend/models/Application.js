@@ -9,7 +9,7 @@ const applicationSchema = new mongoose.Schema(
             type: String, required: true,
             enum: [
                 'share-purchase', 'education', 'loan', 'partner', 'become-partner',
-                'rental', 'construction', 'consultation', 'tutor', 'permit', 'etf', 'market'
+                'rental', 'construction', 'consultation', 'tutor', 'permit', 'etf', 'market', 'other'
             ]
         },
 

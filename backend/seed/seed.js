@@ -43,7 +43,8 @@ const Partner = require('../models/Partner');
 const { ETFCompany, ETFExchange } = require('../models/ETF');
 const { Consultant } = require('../models/Consultation');
 const Institution = require('../models/Institution'); // v3 schema (served by /api/education)
-const { LibraryBook } = require('../models/Education');
+const EducationResource = require('../models/EducationResource'); // served by /api/education/library
+const { UPLOAD_DIR } = require('../middleware/upload');
 const Wallet = require('../models/Wallet');
 const Transaction = require('../models/Transaction');
 const {
@@ -88,6 +89,28 @@ async function safeInsert(Model, name, docs) {
    MAIN
    ============================================================ */
 
+/** Minimal valid one-page PDF showing a title (for sample library books). */
+function placeholderPdf(title) {
+    const NL = '\n';
+    const text = String(title).replace(/[()\\]/g, '');
+    const stream = `BT /F1 20 Tf 72 720 Td (${text}) Tj ET`;
+    const objs = [
+        '<< /Type /Catalog /Pages 2 0 R >>',
+        '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+        ['<< /Length ' + stream.length + ' >>', 'stream', stream, 'endstream'].join(NL),
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'
+    ];
+    let out = '%PDF-1.4' + NL;
+    const offsets = [];
+    objs.forEach((o, i) => { offsets.push(out.length); out += [`${i + 1} 0 obj`, o, 'endobj', ''].join(NL); });
+    const xref = out.length;
+    out += ['xref', `0 ${objs.length + 1}`, '0000000000 65535 f '].join(NL) + NL;
+    offsets.forEach((off) => { out += `${String(off).padStart(10, '0')} 00000 n ` + NL; });
+    out += ['trailer', `<< /Size ${objs.length + 1} /Root 1 0 R >>`, 'startxref', String(xref), '%%EOF', ''].join(NL);
+    return Buffer.from(out, 'latin1');
+}
+
 async function seedDatabase() {
     try {
         console.log('');
@@ -111,7 +134,7 @@ async function seedDatabase() {
             safeDelete(Institution, 'Institution'),
             safeDelete(Wallet, 'Wallet'),
             safeDelete(Transaction, 'Transaction'),
-            safeDelete(LibraryBook, 'LibraryBook'),
+            safeDelete(EducationResource, 'EducationResource'),
             safeDelete(ConstructionService, 'ConstructionService'),
             safeDelete(ConstructionCompany, 'ConstructionCompany'),
             safeDelete(Contractor, 'Contractor'),
@@ -160,6 +183,7 @@ async function seedDatabase() {
 
         const vendor = users.find((u) => u.email === 'vendor@zeroth.com') || users[2];
         const landlord = users.find((u) => u.email === 'landlord@zeroth.com') || users[3];
+        const adminUser = users.find((u) => u.role === 'admin');
 
         /* ---------- 3. Services ---------- */
         console.log('');
@@ -320,11 +344,19 @@ async function seedDatabase() {
             }
         ]);
 
-        await safeInsert(LibraryBook, 'LibraryBook', [
-            { title: 'Intro to Financial Markets',    author: 'J. Chanda',  category: 'Finance',    level: 'College', isFree: true,  description: 'A beginner-friendly intro to capital markets.' },
-            { title: 'Modern Farming in Africa',      author: 'P. Mwansa',  category: 'Agriculture', level: 'All',     isFree: false, price: 120, description: 'Practical guide for smallholder farmers.' },
-            { title: 'Programming with JavaScript',   author: 'M. Zulu',    category: 'Technology', level: 'College', isFree: true,  description: 'From zero to full-stack fundamentals.' }
-        ]);
+        // Sample books get a one-page placeholder PDF so downloads work.
+        const books = [
+            { title: 'Intro to Financial Markets',  author: 'J. Chanda', category: 'Finance',     price: 0 },
+            { title: 'Modern Farming in Africa',    author: 'P. Mwansa', category: 'Agriculture', price: 120 },
+            { title: 'Programming with JavaScript', author: 'M. Zulu',   category: 'Technology',  price: 0 }
+        ];
+        const pdfDir = require('path').join(UPLOAD_DIR, 'pdfs');
+        require('fs').mkdirSync(pdfDir, { recursive: true });
+        await safeInsert(EducationResource, 'EducationResource', books.map((b, i) => {
+            const fileName = `seed-book-${i + 1}.pdf`;
+            require('fs').writeFileSync(require('path').join(pdfDir, fileName), placeholderPdf(b.title));
+            return { ...b, uploader: adminUser?._id, pdfUrl: `/uploads/pdfs/${fileName}`, fileName: `${b.title}.pdf` };
+        }));
 
         /* ---------- 8. Construction ---------- */
         console.log('');

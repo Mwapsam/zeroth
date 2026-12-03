@@ -135,32 +135,46 @@ exports.markAllRead = asyncHandler(async (req, res) => {
 
 /* ============================================================
    BROADCAST
+   No social platform APIs (OAuth posting) are integrated yet, so a
+   broadcast is stored as 'queued' and reported honestly: nothing is
+   published to the platforms.
    ============================================================ */
 exports.broadcast = asyncHandler(async (req, res) => {
     if (!req.user) {
         return res.status(401).json({ success: false, message: 'Not authenticated' });
     }
 
-    const { platforms, content, attachments } = req.body || {};
-
+    const { platforms, content } = req.body || {};
     if (!Array.isArray(platforms) || platforms.length === 0) {
         return res.status(400).json({ success: false, message: 'No targets' });
     }
+    if (typeof content !== 'string' || !content.trim() || content.length > 5000) {
+        return res.status(400).json({ success: false, message: 'content must be 1-5000 characters' });
+    }
+
+    const connected = await SocialAccount.find({ user: req.user._id, isActive: true, platform: { $in: platforms.map(String) } });
+    const targets = [...new Set(connected.map((a) => a.platform))];
+    if (targets.length === 0) {
+        return res.status(400).json({ success: false, message: 'None of the selected platforms are connected' });
+    }
 
     const created = await SocialMessage.insertMany(
-        platforms.map((platform) => ({
+        targets.map((platform) => ({
             user: req.user._id,
             platform,
             direction: 'outbox',
-            content,
-            attachments: attachments || [],
-            from: { name: req.user.name, handle: req.user.email }
+            deliveryStatus: 'queued',
+            content: content.trim(),
+            from: { name: req.user.fullName }
         }))
     );
 
-    res.status(201).json({
+    res.status(202).json({
         success: true,
-        sent: created.length,
+        sent: 0,
+        queued: created.length,
+        skipped: platforms.filter((p) => !targets.includes(p)),
+        message: 'Saved to your outbox. Posting to social platforms is not available yet, so nothing was published.',
         messages: created.map((m) => {
             const obj = m.toObject();
             obj.id = String(obj._id);

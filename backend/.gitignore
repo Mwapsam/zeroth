@@ -8,4 +8,5 @@ uploads/
 coverage/
 dist/
 .vscode/
-.idea/uploads-test/
+.idea/
+uploads-test/

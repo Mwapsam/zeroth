@@ -31,6 +31,8 @@ const socialMessageSchema = new mongoose.Schema(
             { type: { type: String }, url: String, name: String, size: Number }
         ],
         direction: { type: String, enum: ['inbox', 'outbox'], required: true },
+        // Outbox only. No platform APIs are integrated yet, so posts stay 'queued'.
+        deliveryStatus: { type: String, enum: ['queued', 'sent', 'failed'], default: undefined },
         isRead: { type: Boolean, default: false },
         externalId: String,
         receivedAt: { type: Date, default: Date.now }

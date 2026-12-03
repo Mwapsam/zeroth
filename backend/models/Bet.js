@@ -62,6 +62,7 @@ const betSchema = new mongoose.Schema(
         },
 
         payout: { type: Number, default: 0 },
+        winner: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
         settledAt: Date,
 
         inviteLink: String

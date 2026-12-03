@@ -8,7 +8,7 @@ const TVStation = require('../models/TVStation');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/errorHandler');
 const { handleValidation } = require('../middleware/validate');
-const { mediaUpload, imageUpload } = require('../middleware/upload');
+const { entertainmentUpload, publicUrl } = require('../middleware/upload');
 
 router.get('/items', asyncHandler(async (req, res) => {
   const filter = { isApproved: true };
@@ -21,28 +21,57 @@ router.get('/items', asyncHandler(async (req, res) => {
 router.post(
   '/items',
   requireAuth,
-  mediaUpload.single('media'),
-  imageUpload.single('thumbnail'),
+  entertainmentUpload.fields([{ name: 'media', maxCount: 1 }, { name: 'thumbnail', maxCount: 1 }]),
   [
-    body('title').notEmpty(),
+    body('title').trim().notEmpty().isLength({ max: 150 }),
     body('category').isIn(['cartoons', 'music', 'movies', 'sports'])
   ],
   handleValidation,
   asyncHandler(async (req, res) => {
-    if (!req.file) return res.status(422).json({ success: false, message: 'Media file is required' });
+    const media = req.files && req.files.media && req.files.media[0];
+    const thumb = req.files && req.files.thumbnail && req.files.thumbnail[0];
+    if (!media) return res.status(422).json({ success: false, message: 'Media file is required' });
+    const isAdmin = req.user.role === 'admin';
     const item = await EntertainmentItem.create({
       uploader: req.user._id,
       title: req.body.title,
       category: req.body.category,
-      description: req.body.description,
-      mediaUrl: `/uploads/media/${req.file.filename}`,
-      thumbnailUrl: req.files && req.files.thumbnail ? `/uploads/images/${req.files.thumbnail[0].filename}` : null,
-      duration: req.body.duration ? Number(req.body.duration) : undefined,
-      isApproved: req.user.role === 'admin'
+      description: req.body.description && String(req.body.description).slice(0, 1000),
+      mediaUrl: publicUrl(media),
+      thumbnailUrl: thumb ? publicUrl(thumb) : undefined,
+      duration: Number(req.body.duration) > 0 ? Number(req.body.duration) : undefined,
+      isApproved: isAdmin
     });
-    res.status(201).json({ success: true, item });
+    res.status(201).json({
+      success: true,
+      item,
+      message: isAdmin ? 'Published' : 'Uploaded. It will appear once an admin approves it.'
+    });
   })
 );
+
+/** The caller's uploads, including ones awaiting approval. */
+router.get('/items/mine', requireAuth, asyncHandler(async (req, res) => {
+  const items = await EntertainmentItem.find({ uploader: req.user._id }).sort({ createdAt: -1 });
+  res.json({ success: true, items });
+}));
+
+/** Admin moderation queue. */
+router.get('/items/pending', requireAuth, requireRole('admin'), asyncHandler(async (_req, res) => {
+  const items = await EntertainmentItem.find({ isApproved: false }).sort({ createdAt: 1 }).limit(200);
+  res.json({ success: true, items });
+}));
+
+router.delete('/items/:id', requireAuth, asyncHandler(async (req, res) => {
+  if (!/^[a-f0-9]{24}$/i.test(req.params.id)) return res.status(404).json({ success: false, message: 'Item not found' });
+  const item = await EntertainmentItem.findById(req.params.id);
+  if (!item) return res.status(404).json({ success: false, message: 'Item not found' });
+  if (!(item.uploader && item.uploader.equals(req.user._id)) && req.user.role !== 'admin') {
+    return res.status(403).json({ success: false, message: 'Forbidden' });
+  }
+  await item.deleteOne();
+  res.json({ success: true, message: 'Item removed' });
+}));
 
 router.patch(
   '/items/:id/approve',

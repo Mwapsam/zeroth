@@ -18,7 +18,12 @@ const animalEntrySchema = new mongoose.Schema(
             enum: ['pending', 'confirmed', 'declined'],
             default: 'pending'
         },
-        notifiedAt: Date
+        notifiedAt: Date,
+        // sha256 of the one-time token in the seller's reply link (never returned by the API)
+        replyTokenHash: String,
+        village: String,
+        district: String,
+        province: String
     },
     { _id: true }
 );
@@ -34,6 +39,7 @@ const clearanceSchema = new mongoose.Schema(
         district: String,
         province: String,
         awareness: { type: String, enum: ['aware', 'ignorant', ''], default: '' },
+        comment: String,
         date: Date,
         notifiedAt: Date
     },

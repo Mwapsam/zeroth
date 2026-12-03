@@ -123,9 +123,10 @@ exports.applicationRules = [
     // Must be one of the supported types
     body('type')
         .optional()
+        // Model enum (models/Application.js) plus the 'share' alias for 'share-purchase'.
         .isIn([
-            'loan', 'share', 'education', 'rental',
-            'partner', 'become-partner', 'tutor', 'other'
+            'share-purchase', 'share', 'education', 'loan', 'partner', 'become-partner',
+            'rental', 'construction', 'consultation', 'tutor', 'permit', 'etf', 'market', 'other'
         ])
         .withMessage('Unknown application type'),
 

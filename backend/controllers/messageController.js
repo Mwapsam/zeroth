@@ -7,6 +7,33 @@ const path = require('path');
 const Message = require('../models/Message');
 const User = require('../models/User');
 const { asyncHandler, paginate } = require('../utils/helpers');
+const { publicUrl } = require('../middleware/upload');
+const notify = require('../utils/notify');
+
+const isId = (v) => /^[a-f0-9]{24}$/i.test(String(v));
+const USER_FIELDS = 'fullName avatar lastLoginAt';
+/** Only what a chat partner needs: no email/phone. */
+const peer = (u) => ({ id: String(u._id), _id: u._id, name: u.fullName, fullName: u.fullName, avatar: u.avatar, lastLoginAt: u.lastLoginAt });
+const ATTACHMENT_KINDS = ['image', 'audio', 'video', 'file'];
+/** Accept only attachments that point at our own uploads (as returned by /upload). */
+function cleanAttachments(list) {
+    if (!Array.isArray(list)) return null;
+    const base = (process.env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
+    const out = [];
+    for (const a of list.slice(0, 10)) {
+        if (!a || typeof a.url !== 'string') return null;
+        const rel = base && a.url.startsWith(base) ? a.url.slice(base.length) : a.url;
+        if (!/^\/uploads\/(images|media)\/[\w.-]+$/.test(rel)) return null;
+        out.push({
+            kind: ATTACHMENT_KINDS.includes(a.kind) ? a.kind : 'file',
+            url: a.url,
+            name: typeof a.name === 'string' ? a.name.slice(0, 200) : undefined,
+            mime: typeof a.mime === 'string' ? a.mime.slice(0, 100) : undefined,
+            size: Number(a.size) > 0 ? Number(a.size) : undefined
+        });
+    }
+    return out;
+}
 
 /* ============================================================
    GET /api/messages/conversations
@@ -54,16 +81,15 @@ exports.listConversations = asyncHandler(async (req, res) => {
             if (String(p) !== String(me)) otherIds.add(String(p));
         }
     }
-    const others = await User.find({ _id: { $in: [...otherIds] } })
-        .select('fullName email avatar lastLoginAt');
+    const others = await User.find({ _id: { $in: [...otherIds] } }).select(USER_FIELDS);
 
-    const otherMap = new Map(others.map(u => [String(u._id), u.toPublic()]));
+    const otherMap = new Map(others.map(u => [String(u._id), peer(u)]));
 
     const conversations = rows.map(r => {
         const otherId = r.participants
             .map(String)
             .find(id => id !== String(me));
-        const other = otherMap.get(otherId) || { id: otherId, name: 'Unknown', email: '' };
+        const other = otherMap.get(otherId) || { id: otherId, name: 'Unknown' };
 
         return {
             id: r._id,
@@ -92,11 +118,12 @@ exports.getConversation = asyncHandler(async (req, res) => {
     const me = req.user._id;
     const { otherId } = req.params;
 
+    if (!isId(otherId)) return res.status(404).json({ success: false, message: 'Recipient not found' });
     if (String(me) === String(otherId)) {
         return res.status(400).json({ success: false, message: 'Cannot message yourself' });
     }
 
-    const other = await User.findById(otherId).select('fullName email avatar lastLoginAt');
+    const other = await User.findById(otherId).select(USER_FIELDS);
     if (!other) {
         return res.status(404).json({ success: false, message: 'Recipient not found' });
     }
@@ -109,8 +136,8 @@ exports.getConversation = asyncHandler(async (req, res) => {
             .skip(skip)
             .limit(limit)
             .sort({ createdAt: -1 })
-            .populate('from', 'fullName email avatar')
-            .populate('to',   'fullName email avatar'),
+            .populate('from', 'fullName avatar')
+            .populate('to',   'fullName avatar'),
         Message.countDocuments({ conversationId })
     ]);
 
@@ -124,7 +151,7 @@ exports.getConversation = asyncHandler(async (req, res) => {
         success: true,
         total,
         page,
-        other: other.toPublic(),
+        other: peer(other),
         messages: messages.reverse()   // oldest → newest for the UI
     });
 });
@@ -145,16 +172,25 @@ exports.send = asyncHandler(async (req, res) => {
     const me = req.user._id;
     const { otherId } = req.params;
 
+    if (!isId(otherId)) return res.status(404).json({ success: false, message: 'Recipient not found' });
     if (String(me) === String(otherId)) {
         return res.status(400).json({ success: false, message: 'Cannot message yourself' });
     }
 
-    const other = await User.findById(otherId);
+    const other = await User.findOne({ _id: otherId, isActive: true }).select('_id');
     if (!other) {
         return res.status(404).json({ success: false, message: 'Recipient not found' });
     }
 
-    const { text = '', attachments = [] } = req.body || {};
+    const rawText = (req.body || {}).text;
+    if (rawText !== undefined && rawText !== null && typeof rawText !== 'string') {
+        return res.status(400).json({ success: false, message: 'text must be a string' });
+    }
+    const text = rawText || '';
+    const attachments = cleanAttachments((req.body || {}).attachments || []);
+    if (attachments === null) {
+        return res.status(400).json({ success: false, message: 'Invalid attachments: upload files via /api/messages/upload first' });
+    }
 
     if (!text.trim() && attachments.length === 0) {
         return res.status(400).json({ success: false, message: 'Message is empty' });
@@ -171,11 +207,18 @@ exports.send = asyncHandler(async (req, res) => {
         from: me,
         to: otherId,
         text: text.trim(),
-        attachments: Array.isArray(attachments) ? attachments.slice(0, 10) : []
+        attachments
     });
 
-    await message.populate('from', 'fullName email avatar');
-    await message.populate('to',   'fullName email avatar');
+    await message.populate('from', 'fullName avatar');
+    await message.populate('to',   'fullName avatar');
+
+    notify(otherId, {
+        title: `New message from ${req.user.fullName || 'a user'}`,
+        message: text.trim().slice(0, 120) || 'Sent an attachment',
+        category: 'social',
+        link: '#social'
+    });
 
     /* Real-time delivery — Socket.IO emits to both participants */
     try {
@@ -198,9 +241,9 @@ exports.uploadAttachment = asyncHandler(async (req, res) => {
         return res.status(400).json({ success: false, message: 'No file uploaded' });
     }
 
-    const baseUrl = process.env.PUBLIC_URL ||
-        `${req.protocol}://${req.get('host')}`;
-    const url = `${baseUrl}/uploads/${req.file.filename}`;
+    // Never build URLs from the Host header (it is client-controlled).
+    const base = (process.env.PUBLIC_BASE_URL || '').replace(/\/$/, '');
+    const url = `${base}${publicUrl(req.file)}`;
 
     const mime = req.file.mimetype || '';
     const kind = mime.startsWith('image/') ? 'image'
@@ -228,6 +271,7 @@ exports.markRead = asyncHandler(async (req, res) => {
         return res.status(401).json({ success: false, message: 'Not authenticated' });
     }
 
+    if (!isId(req.params.id)) return res.status(404).json({ success: false, message: 'Not found' });
     const m = await Message.findOneAndUpdate(
         { _id: req.params.id, to: req.user._id },
         { isRead: true, readAt: new Date() },

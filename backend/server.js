@@ -47,6 +47,9 @@ app.use(generalLimiter);
 // UPLOAD_DIR is resolved once (relative to backend/) in middleware/upload.js.
 ['images', 'pdfs', 'media'].forEach((d) => ensureDir(path.join(UPLOAD_DIR, d)));
 const INLINE_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.mp4', '.webm', '.mp3', '.m4a', '.ogg', '.wav']);
+// Library PDFs may be paid: they are only served through
+// GET /api/education/library/:id/download, which checks access.
+app.use('/uploads/pdfs', (_req, res) => res.status(404).end());
 app.use(
   '/uploads',
   express.static(UPLOAD_DIR, {
