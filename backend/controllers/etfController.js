@@ -6,6 +6,7 @@ const User = require('../models/User');
 const Payment = require('../models/Payment');
 const { asyncHandler, paginate, generateRef } = require('../utils/helpers');
 const walletBridge = require('../utils/walletBridge');
+const escapeRegex = require('../utils/escapeRegex');
 const { TX_TYPES } = require('../config/constants');
 
 const COMMISSION_RATE = 0.015;
@@ -26,12 +27,12 @@ exports.listCompanies = asyncHandler(async (req, res) => {
     const { page, limit, skip } = paginate(req.query);
 
     const filter = { isActive: true };
-    if (exchange) filter.exchange = exchange;
-    if (sector) filter.sector = sector;
+    if (exchange) filter.exchange = String(exchange);
+    if (sector) filter.sector = String(sector);
     if (q) {
         filter.$or = [
-            { name: { $regex: q, $options: 'i' } },
-            { symbol: { $regex: q, $options: 'i' } }
+            { name: { $regex: escapeRegex(q), $options: 'i' } },
+            { symbol: { $regex: escapeRegex(q), $options: 'i' } }
         ];
     }
 
@@ -81,73 +82,95 @@ exports.livePrices = asyncHandler(async (_req, res) => {
 
 /* ============================================================
    BUY
+   Money is rounded to 2 dp (same as the wallet). The wallet is debited
+   atomically first; the holding is then updated with an optimistic
+   concurrency check, and the debit is refunded if that fails.
    ============================================================ */
-exports.buy = asyncHandler(async (req, res) => {
-    const { symbol, shares } = req.body || {};
-    const qty = parseInt(shares, 10);
+const r2 = (n) => Math.round(Number(n) * 100) / 100;
 
-    if (!qty || qty < 1) {
+async function addHolding(userId, company, qty) {
+    for (let attempt = 0; attempt < 5; attempt++) {
+        const user = await User.findById(userId).select('etfHoldings');
+        const existing = user.etfHoldings.find((h) => h.symbol === company.symbol);
+        if (existing) {
+            const newShares = existing.shares + qty;
+            const avgPrice = +((existing.avgPrice * existing.shares + company.price * qty) / newShares).toFixed(4);
+            const r = await User.updateOne(
+                { _id: userId, etfHoldings: { $elemMatch: { symbol: company.symbol, shares: existing.shares } } },
+                { $set: { 'etfHoldings.$.shares': newShares, 'etfHoldings.$.avgPrice': avgPrice } }
+            );
+            if (r.modifiedCount) return;
+        } else {
+            const r = await User.updateOne(
+                { _id: userId, 'etfHoldings.symbol': { $ne: company.symbol } },
+                {
+                    $push: {
+                        etfHoldings: {
+                            symbol: company.symbol,
+                            company: company.name,
+                            shares: qty,
+                            avgPrice: company.price,
+                            exchange: company.exchange,
+                            currency: company.currency
+                        }
+                    }
+                }
+            );
+            if (r.modifiedCount) return;
+        }
+    }
+    throw Object.assign(new Error('Could not update holdings, please retry'), { status: 409 });
+}
+
+exports.buy = asyncHandler(async (req, res) => {
+    const { symbol } = req.body || {};
+    const qty = parseInt((req.body || {}).shares ?? (req.body || {}).quantity, 10);
+
+    if (!qty || qty < 1 || qty > 1e6) {
         return res.status(400).json({ success: false, message: 'Invalid shares' });
     }
 
-    const company = await ETFCompany.findOne({
-        symbol: String(symbol || '').toUpperCase()
-    });
+    const company = await ETFCompany.findOne({ symbol: String(symbol || '').toUpperCase() });
     if (!company) {
         return res.status(404).json({ success: false, message: 'Company not found' });
     }
 
-    const subtotal = +(company.price * qty).toFixed(4);
-    const commission = +(subtotal * COMMISSION_RATE).toFixed(4);
-    const total = +(subtotal + commission).toFixed(4);
+    const subtotal = r2(company.price * qty);
+    const commission = r2(subtotal * COMMISSION_RATE);
+    const total = r2(subtotal + commission);
 
-    const user = await User.findById(req.user._id);
     let wallet;
     try {
-        wallet = await walletBridge.debit(user, total, {
+        wallet = await walletBridge.debit(req.user, total, {
             type: TX_TYPES.SHARE_PURCHASE,
             description: `ETF buy ${qty} x ${company.symbol}`,
             metadata: { symbol: company.symbol, shares: qty, price: company.price, commission }
         });
     } catch (err) {
-        return res.status(400).json({ success: false, message: err.message });
+        return res.status(err.status || 400).json({ success: false, message: err.message });
     }
 
-    const existing = user.etfHoldings.find((h) => h.symbol === company.symbol);
-    if (existing) {
-        const newShares = existing.shares + qty;
-        existing.avgPrice = +(
-            (existing.avgPrice * existing.shares + company.price * qty) / newShares
-        ).toFixed(4);
-        existing.shares = newShares;
-    } else {
-        user.etfHoldings.push({
-            symbol: company.symbol,
-            company: company.name,
-            shares: qty,
-            avgPrice: company.price,
-            exchange: company.exchange,
-            currency: company.currency
+    try {
+        await addHolding(req.user._id, company, qty);
+    } catch (err) {
+        await walletBridge.credit(req.user, total, {
+            type: TX_TYPES.REFUND, allowFrozen: true, description: `Refund failed ETF buy ${company.symbol}`
         });
+        throw err;
     }
-    await user.save();
 
     const payment = await Payment.create({
-        user: user._id,
+        user: req.user._id,
         amount: total,
         method: 'wallet',
         purpose: 'etf-purchase',
         reference: generateRef('ETF'),
         status: 'completed',
         paidAt: new Date(),
-        metadata: {
-            symbol: company.symbol,
-            shares: qty,
-            price: company.price,
-            commission
-        }
+        metadata: { symbol: company.symbol, shares: qty, price: company.price, commission }
     });
 
+    const user = await User.findById(req.user._id).select('etfHoldings');
     res.json({
         success: true,
         message: 'Purchase complete',
@@ -158,52 +181,63 @@ exports.buy = asyncHandler(async (req, res) => {
 });
 
 /* ============================================================
-   SELL
+   SELL — shares are removed atomically before the wallet is credited.
    ============================================================ */
 exports.sell = asyncHandler(async (req, res) => {
-    const { symbol, shares } = req.body || {};
-    const qty = parseInt(shares, 10);
+    const { symbol } = req.body || {};
+    const qty = parseInt((req.body || {}).shares ?? (req.body || {}).quantity, 10);
+    const sym = String(symbol || '').toUpperCase();
 
     if (!qty || qty < 1) {
         return res.status(400).json({ success: false, message: 'Invalid shares' });
     }
 
-    const user = await User.findById(req.user._id);
-    const holding = user.etfHoldings.find(
-        (h) => h.symbol === String(symbol || '').toUpperCase()
-    );
-
-    if (!holding || holding.shares < qty) {
+    const user = await User.findById(req.user._id).select('etfHoldings');
+    const holding = user.etfHoldings.find((h) => h.symbol === sym);
+    if (!holding) {
         return res.status(400).json({ success: false, message: 'Not enough shares' });
     }
 
-    const company = await ETFCompany.findOne({ symbol: holding.symbol });
-    const price = company?.price || holding.avgPrice;
-
-    const gross = +(price * qty).toFixed(4);
-    const commission = +(gross * COMMISSION_RATE).toFixed(4);
-    const net = +(gross - commission).toFixed(4);
-
-    holding.shares -= qty;
-    if (holding.shares === 0) {
-        user.etfHoldings = user.etfHoldings.filter((h) => h.symbol !== holding.symbol);
+    const taken = await User.updateOne(
+        { _id: req.user._id, etfHoldings: { $elemMatch: { symbol: sym, shares: { $gte: qty } } } },
+        { $inc: { 'etfHoldings.$.shares': -qty } }
+    );
+    if (!taken.modifiedCount) {
+        return res.status(400).json({ success: false, message: 'Not enough shares' });
     }
-    await user.save();
-    const wallet = await walletBridge.credit(user, net, {
-        type: TX_TYPES.SHARE_SALE,
-        description: `ETF sell ${qty} x ${holding.symbol}`,
-        metadata: { symbol: holding.symbol, shares: qty, price, commission }
-    });
+
+    const company = await ETFCompany.findOne({ symbol: sym });
+    const price = company?.price || holding.avgPrice;
+    const gross = r2(price * qty);
+    const commission = r2(gross * COMMISSION_RATE);
+    const net = r2(gross - commission);
+
+    let wallet;
+    try {
+        wallet = await walletBridge.credit(req.user, net, {
+            type: TX_TYPES.SHARE_SALE,
+            allowFrozen: true,
+            description: `ETF sell ${qty} x ${sym}`,
+            metadata: { symbol: sym, shares: qty, price, commission }
+        });
+    } catch (err) {
+        await User.updateOne(
+            { _id: req.user._id, 'etfHoldings.symbol': sym },
+            { $inc: { 'etfHoldings.$.shares': qty } }
+        );
+        throw err;
+    }
+    await User.updateOne({ _id: req.user._id }, { $pull: { etfHoldings: { shares: { $lte: 0 } } } });
 
     const payment = await Payment.create({
-        user: user._id,
+        user: req.user._id,
         amount: net,
         method: 'wallet',
         purpose: 'etf-sale',
         reference: generateRef('ETF'),
         status: 'completed',
         paidAt: new Date(),
-        metadata: { symbol: holding.symbol, shares: qty, price, commission }
+        metadata: { symbol: sym, shares: qty, price, commission }
     });
 
     res.json({ success: true, message: 'Sale complete', payment, wallet: walletBridge.toLegacy(wallet) });

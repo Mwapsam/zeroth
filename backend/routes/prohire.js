@@ -1,3 +1,4 @@
+const escapeRegex = require('../utils/escapeRegex');
 const express = require('express');
 const { body } = require('express-validator');
 const router = express.Router();
@@ -11,7 +12,7 @@ const { imageUpload } = require('../middleware/upload');
 router.get('/', asyncHandler(async (req, res) => {
   const filter = { isActive: true };
   if (req.query.kind) filter.kind = req.query.kind;
-  if (req.query.q) filter.title = new RegExp(req.query.q, 'i');
+  if (req.query.q) filter.title = new RegExp(escapeRegex(req.query.q), 'i');
   const items = await ProHire.find(filter).sort({ createdAt: -1 }).limit(200);
   res.json({ success: true, items });
 }));

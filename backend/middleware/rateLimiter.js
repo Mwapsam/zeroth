@@ -19,4 +19,14 @@ const authLimiter = rateLimit({
   message: { success: false, message: 'Too many auth attempts, please try again later.' }
 });
 
-module.exports = { generalLimiter, authLimiter };
+// Per-user (or per-IP for guests) limit on the paid AI provider.
+const aiLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: Number(process.env.AI_RATE_LIMIT_PER_HOUR || 60),
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => (req.user ? `u:${req.user._id}` : `ip:${req.ip}`),
+  message: { success: false, message: 'AI usage limit reached, please try again later.' }
+});
+
+module.exports = { generalLimiter, authLimiter, aiLimiter };

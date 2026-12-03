@@ -13,6 +13,8 @@ router.get('/wallet',  ctrl.wallet);
 
 router.post('/',       ctrl.create);
 router.get('/:id',     ctrl.getOne);
+router.post('/:id/confirm', requireRole('admin'), ctrl.confirm);
+router.post('/:id/reject',  requireRole('admin'), ctrl.reject);
 router.post('/:id/refund',
     requireRole('admin'),
     ctrl.refund);

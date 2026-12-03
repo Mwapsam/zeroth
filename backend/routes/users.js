@@ -1,3 +1,4 @@
+const escapeRegex = require('../utils/escapeRegex');
 const express = require('express');
 const { body } = require('express-validator');
 const router = express.Router();
@@ -42,7 +43,7 @@ router.get('/admin/users', requireAuth, requireRole('admin'), asyncHandler(async
   const filter = {};
   if (req.query.role) filter.role = req.query.role;
   if (req.query.q) {
-    const rx = new RegExp(req.query.q, 'i');
+    const rx = new RegExp(escapeRegex(req.query.q), 'i');
     filter.$or = [{ email: rx }, { phone: rx }, { fullName: rx }];
   }
   const [items, total] = await Promise.all([

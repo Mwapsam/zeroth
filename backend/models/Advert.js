@@ -13,6 +13,7 @@ const advertSchema = new mongoose.Schema(
     tier: { type: String, enum: ['free', 'silver', 'gold'], default: 'free' },
     status: { type: String, enum: ['pending', 'active', 'expired', 'rejected'], default: 'pending', index: true },
     views: { type: Number, default: 0 },
+    paidAt: { type: Date },
     expiresAt: { type: Date, index: true }
   },
   { timestamps: true }

@@ -1,3 +1,4 @@
+const escapeRegex = require('../utils/escapeRegex');
 const express = require('express');
 const { body } = require('express-validator');
 const router = express.Router();
@@ -12,7 +13,7 @@ const { mediaUpload, imageUpload } = require('../middleware/upload');
 router.get('/items', asyncHandler(async (req, res) => {
   const filter = { isApproved: true };
   if (req.query.category) filter.category = req.query.category;
-  if (req.query.q) filter.title = new RegExp(req.query.q, 'i');
+  if (req.query.q) filter.title = new RegExp(escapeRegex(req.query.q), 'i');
   const items = await EntertainmentItem.find(filter).sort({ createdAt: -1 }).limit(200);
   res.json({ success: true, items });
 }));
@@ -63,6 +64,7 @@ router.get('/tv', asyncHandler(async (req, res) => {
 router.post(
   '/tv',
   requireAuth,
+  requireRole('admin'),
   [body('name').notEmpty().isLength({ max: 60 })],
   handleValidation,
   asyncHandler(async (req, res) => {
@@ -77,7 +79,7 @@ router.post(
   })
 );
 
-router.delete('/tv/:id', requireAuth, asyncHandler(async (req, res) => {
+router.delete('/tv/:id', requireAuth, requireRole('admin'), asyncHandler(async (req, res) => {
   await TVStation.deleteOne({ _id: req.params.id });
   res.json({ success: true });
 }));

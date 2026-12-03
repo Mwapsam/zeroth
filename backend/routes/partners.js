@@ -1,5 +1,8 @@
 const express = require('express');
 const { body } = require('express-validator');
+const pick = (obj, keys) =>
+  keys.reduce((out, k) => (obj && obj[k] !== undefined ? { ...out, [k]: obj[k] } : out), {});
+
 const router = express.Router();
 
 const Partner = require('../models/Partner');
@@ -64,7 +67,12 @@ router.post(
   ],
   handleValidation,
   asyncHandler(async (req, res) => {
-    const app = await BecomePartnerApplication.create(req.body);
+    const app = await BecomePartnerApplication.create(
+      pick(req.body, [
+        'companyName', 'category', 'yearsInBusiness', 'website', 'city', 'employees',
+        'contactName', 'contactRole', 'email', 'phone', 'services', 'motivation'
+      ])
+    );
     res.status(201).json({ success: true, message: 'Partnership application received', application: app });
   })
 );

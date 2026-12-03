@@ -29,6 +29,7 @@ const paymentSchema = new mongoose.Schema(
         },
 
         relatedId: mongoose.Schema.Types.ObjectId,
+        walletTx: { type: mongoose.Schema.Types.ObjectId, ref: 'Transaction' },
         metadata: mongoose.Schema.Types.Mixed,
 
         paidAt: Date,

@@ -5,10 +5,12 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 const path = require('path');
 
-const { connectDB } = require('./config/database');
+const { connectDB, closeDB } = require('./config/database');
+const { assertSecrets } = require('./utils/token');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 const { generalLimiter } = require('./middleware/rateLimiter');
-const { ensureDir } = require('./middleware/upload');
+const { ensureDir, UPLOAD_DIR } = require('./middleware/upload');
+const sanitizeInput = require('./middleware/sanitize');
 const logger = require('./utils/logger');
 
 const app = express();
@@ -17,6 +19,7 @@ const app = express();
 app.set('trust proxy', 1);
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 
+const IS_PROD = process.env.NODE_ENV === 'production';
 const allowedOrigins = (process.env.CORS_ORIGIN || '')
   .split(',')
   .map((s) => s.trim())
@@ -25,9 +28,10 @@ const allowedOrigins = (process.env.CORS_ORIGIN || '')
 app.use(
   cors({
     origin: (origin, cb) => {
-      if (!origin) return cb(null, true); // non-browser clients
-      if (allowedOrigins.length === 0) return cb(null, true); // dev default
-      return allowedOrigins.includes(origin) ? cb(null, true) : cb(new Error('CORS blocked'));
+      if (!origin) return cb(null, true); // non-browser clients / same-origin
+      if (allowedOrigins.length === 0) return cb(null, !IS_PROD); // open in dev only
+      // Unknown origins simply get no CORS headers (browser blocks), not a 500.
+      return cb(null, allowedOrigins.includes(origin));
     },
     credentials: true
   })
@@ -35,13 +39,28 @@ app.use(
 
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+app.use(sanitizeInput); // strip $-operators / dotted keys (NoSQL injection)
 app.use(morgan(process.env.NODE_ENV === 'production' ? 'combined' : 'dev'));
 app.use(generalLimiter);
 
 /* ---------- Static uploads ---------- */
-const UPLOAD_DIR = process.env.UPLOAD_DIR || 'uploads';
+// UPLOAD_DIR is resolved once (relative to backend/) in middleware/upload.js.
 ['images', 'pdfs', 'media'].forEach((d) => ensureDir(path.join(UPLOAD_DIR, d)));
-app.use('/uploads', express.static(path.resolve(UPLOAD_DIR), { maxAge: '7d' }));
+const INLINE_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.avif', '.mp4', '.webm', '.mp3', '.m4a', '.ogg', '.wav']);
+app.use(
+  '/uploads',
+  express.static(UPLOAD_DIR, {
+    maxAge: '7d',
+    dotfiles: 'deny',
+    setHeaders: (res, filePath) => {
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+      if (!INLINE_EXT.has(path.extname(filePath).toLowerCase())) {
+        res.setHeader('Content-Disposition', 'attachment');
+      }
+    }
+  })
+);
 
 /* ---------- Optional static frontend ---------- */
 // If you drop the frontend build (or your index.html + css/images) in ../public,
@@ -137,12 +156,25 @@ async function start() {
     process.exit(1);
   }
   try {
+    assertSecrets();
+  } catch (err) {
+    logger.error(err.message);
+    process.exit(1);
+  }
+  if (IS_PROD && allowedOrigins.length === 0) {
+    logger.error('CORS_ORIGIN must be set in production (comma-separated list of allowed origins)');
+    process.exit(1);
+  }
+  try {
     await connectDB();
     const server = app.listen(PORT, () => logger.info(`Zeroth API listening on port ${PORT}`));
 
     const shutdown = (signal) => {
       logger.warn(`${signal} received, shutting down...`);
-      server.close(() => process.exit(0));
+      server.close(async () => {
+        await closeDB().catch(() => {});
+        process.exit(0);
+      });
       setTimeout(() => process.exit(1), 10000).unref();
     };
     process.on('SIGTERM', () => shutdown('SIGTERM'));

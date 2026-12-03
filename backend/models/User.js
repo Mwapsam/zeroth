@@ -23,6 +23,16 @@ const userSchema = new mongoose.Schema(
     isActive: { type: Boolean, default: true },
     lastLoginAt: Date,
     refreshTokens: [{ token: String, createdAt: { type: Date, default: Date.now } }],
+    // Bumped on logout-all / password change: invalidates all outstanding JWTs.
+    tokenVersion: { type: Number, default: 0 },
+    passwordReset: { tokenHash: String, expiresAt: Date },
+
+    vendorRequest: {
+      status: { type: String, enum: ['pending', 'approved', 'rejected'] },
+      businessName: String,
+      requestedAt: Date,
+      reviewedAt: Date
+    },
 
     /* ---- legacy-compat ---- */
     favorites: [{ type: String }],
@@ -68,6 +78,8 @@ userSchema.methods.toSafeJSON = function () {
   const obj = this.toObject();
   delete obj.passwordHash;
   delete obj.refreshTokens;
+  delete obj.passwordReset;
+  delete obj.tokenVersion;
   return obj;
 };
 

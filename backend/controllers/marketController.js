@@ -8,9 +8,13 @@ const Shop = require('../models/Shop');
 const HardwareItem = require('../models/HardwareItem');
 const Order = require('../models/Order');
 const User = require('../models/User');
-const { signAccess } = require('../utils/token');
-const { getWallet } = require('../utils/walletBridge');
-const { CURRENCIES } = require('../config/constants');
+const walletBridge = require('../utils/walletBridge');
+const notify = require('../utils/notify');
+const escapeRegex = require('../utils/escapeRegex');
+
+const SHOP_FIELDS = ['name', 'category', 'description', 'image', 'location', 'contact'];
+const pick = (obj, keys) =>
+    keys.reduce((out, k) => (obj[k] !== undefined ? { ...out, [k]: obj[k] } : out), {});
 const { asyncHandler, paginate, distanceKm } = require('../utils/helpers');
 
 /* ============================================================
@@ -25,8 +29,8 @@ exports.listShops = asyncHandler(async (req, res) => {
     if (city) filter['location.city'] = city;
     if (q) {
         filter.$or = [
-            { name: { $regex: q, $options: 'i' } },
-            { description: { $regex: q, $options: 'i' } }
+            { name: { $regex: escapeRegex(q), $options: 'i' } },
+            { description: { $regex: escapeRegex(q), $options: 'i' } }
         ];
     }
 
@@ -92,7 +96,7 @@ exports.createShop = asyncHandler(async (req, res) => {
 
     const body = req.body || {};
     const payload = {
-        ...body,
+        ...pick(body, SHOP_FIELDS),
         vendor: req.user._id,
         isActive: true
     };
@@ -121,9 +125,11 @@ exports.updateShop = asyncHandler(async (req, res) => {
         return res.status(401).json({ success: false, message: 'Not authenticated' });
     }
 
+    const filter = { _id: req.params.id };
+    if (req.user.role !== 'admin') filter.vendor = req.user._id;
     const shop = await Shop.findOneAndUpdate(
-        { _id: req.params.id, vendor: req.user._id },
-        req.body || {},
+        filter,
+        { $set: pick(req.body || {}, SHOP_FIELDS) },
         { new: true, runValidators: true }
     );
 
@@ -176,68 +182,143 @@ exports.myShops = asyncHandler(async (req, res) => {
    VENDOR REGISTER
    ============================================================ */
 exports.vendorRegister = asyncHandler(async (req, res) => {
-    const { name, email, password, phone, country } = req.body || {};
-
-    if (!name || !email || !password) {
-        return res.status(400).json({
-            success: false,
-            message: 'name, email and password are required'
-        });
+    // Signed-in users request vendor status; an admin approves it.
+    if (!req.user) {
+        return res.status(401).json({ success: false, message: 'Sign in first, then apply to become a vendor' });
     }
-
-    if (await User.findOne({ email: String(email).toLowerCase() })) {
-        return res.status(409).json({ success: false, message: 'Email already registered' });
+    if (req.user.role === 'vendor' || req.user.role === 'admin') {
+        return res.json({ success: true, message: 'Already a vendor', user: req.user.toPublic() });
     }
+    const businessName = String((req.body && (req.body.businessName || req.body.name)) || '').trim().slice(0, 160);
+    if (!businessName) {
+        return res.status(400).json({ success: false, message: 'businessName is required' });
+    }
+    req.user.vendorRequest = { status: 'pending', businessName, requestedAt: new Date() };
+    await req.user.save();
+    res.status(202).json({ success: true, message: 'Vendor application submitted for review', vendorRequest: req.user.vendorRequest });
+});
 
-    const cc = String(country || 'ZM').toUpperCase().slice(0, 2);
-    const user = await User.create({
-        fullName: name,
-        email: String(email).toLowerCase(),
-        passwordHash: await User.hashPassword(password),
-        ...(phone && { phone }),
-        country: cc,
-        currency: (CURRENCIES[cc] && CURRENCIES[cc].code) || 'ZMW',
-        role: 'vendor'
+/* Admin: approve / reject a vendor application */
+exports.reviewVendor = asyncHandler(async (req, res) => {
+    const approve = req.params.action === 'approve';
+    const user = await User.findOne({ _id: req.params.userId, 'vendorRequest.status': 'pending' });
+    if (!user) return res.status(404).json({ success: false, message: 'No pending vendor application' });
+    user.vendorRequest.status = approve ? 'approved' : 'rejected';
+    user.vendorRequest.reviewedAt = new Date();
+    if (approve && user.role === 'user') user.role = 'vendor';
+    await user.save();
+    await notify(user._id, {
+        title: 'Vendor application',
+        message: `Your vendor application was ${user.vendorRequest.status}.`,
+        category: 'order'
     });
-    await getWallet(user);
+    res.json({ success: true, user: user.toPublic() });
+});
 
-    res.status(201).json({
-        success: true,
-        token: signAccess(user),
-        user: user.toPublic()
-    });
+exports.listVendorRequests = asyncHandler(async (req, res) => {
+    const users = await User.find({ 'vendorRequest.status': 'pending' }).select('fullName phone email vendorRequest');
+    res.json({ success: true, items: users });
 });
 
 /* ============================================================
    CREATE ORDER
+   - prices of catalogue items come from the DB, never the client
+   - stock is reserved with a guarded $inc and released on failure
+   - paymentMethod 'wallet' debits the wallet atomically
    ============================================================ */
+const round2 = (n) => Math.round(Number(n) * 100) / 100;
+
 exports.createOrder = asyncHandler(async (req, res) => {
-    const {
-        items = [],
-        subtotal = 0,
-        tax = 0,
-        deliveryFee = 0,
-        total = 0,
-        type = 'market',
-        paymentMethod = 'cash',
-        delivery,
-        customer
-    } = req.body || {};
+    const body = req.body || {};
+    const rawItems = Array.isArray(body.items) ? body.items.slice(0, 100) : [];
+    const paymentMethod = body.paymentMethod || 'cash';
+    const type = ['market', 'hardware', 'agriculture'].includes(body.type) ? body.type : 'market';
 
-    const order = await Order.create({
-        user: req.user?._id,
-        items, subtotal, tax, deliveryFee, total, type,
-        paymentMethod, delivery, customer
-    });
+    if (!rawItems.length) {
+        return res.status(400).json({ success: false, message: 'Order must contain at least one item' });
+    }
+    if (paymentMethod === 'wallet' && !req.user) {
+        return res.status(401).json({ success: false, message: 'Sign in to pay from your wallet' });
+    }
 
-    for (const it of items) {
-        if (it.item) {
-            await HardwareItem.findByIdAndUpdate(it.item, {
-                $inc: { stock: -Math.abs(it.quantity || 1) }
-            });
+    // Resolve catalogue items.
+    const ids = rawItems.map((it) => it && it.item).filter(Boolean).map(String);
+    const catalogue = ids.length ? await HardwareItem.find({ _id: { $in: ids }, isActive: true }) : [];
+    const byId = new Map(catalogue.map((d) => [String(d._id), d]));
+
+    const items = [];
+    for (const it of rawItems) {
+        const quantity = Math.max(1, Math.floor(Number(it && it.quantity) || 1));
+        if (it && it.item) {
+            const doc = byId.get(String(it.item));
+            if (!doc) return res.status(400).json({ success: false, message: 'Item not available' });
+            items.push({ item: doc._id, name: doc.name, price: doc.price, quantity });
+        } else {
+            // Free-form line (e.g. produce from a listing). Not allowed for wallet payment
+            // because its price cannot be verified.
+            if (paymentMethod === 'wallet') {
+                return res.status(400).json({ success: false, message: 'Wallet payment requires catalogue items' });
+            }
+            const price = Number(it && it.price);
+            if (!(price >= 0)) return res.status(400).json({ success: false, message: 'Invalid item price' });
+            items.push({ name: String((it && it.name) || 'Item').slice(0, 160), price: round2(price), quantity });
         }
     }
 
+    const subtotal = round2(items.reduce((sum, it) => sum + it.price * it.quantity, 0));
+    const deliveryFee = Math.max(0, round2(body.deliveryFee || 0));
+    const tax = 0;
+    const total = round2(subtotal + tax + deliveryFee);
+
+    // Reserve stock.
+    const reserved = [];
+    const release = () =>
+        Promise.all(reserved.map((r) => HardwareItem.updateOne({ _id: r.id }, { $inc: { stock: r.qty } })));
+    for (const it of items.filter((x) => x.item)) {
+        const ok = await HardwareItem.updateOne(
+            { _id: it.item, stock: { $gte: it.quantity } },
+            { $inc: { stock: -it.quantity } }
+        );
+        if (!ok.modifiedCount) {
+            await release();
+            return res.status(409).json({ success: false, message: `Not enough stock for ${it.name}` });
+        }
+        reserved.push({ id: it.item, qty: it.quantity });
+    }
+
+    let order;
+    try {
+        order = await Order.create({
+            user: req.user?._id,
+            items, subtotal, tax, deliveryFee, total, type,
+            paymentMethod,
+            delivery: body.delivery,
+            customer: body.customer
+        });
+    } catch (err) {
+        await release();
+        throw err;
+    }
+
+    if (paymentMethod === 'wallet') {
+        try {
+            await walletBridge.debit(req.user, total, {
+                description: `Order ${order._id}`,
+                metadata: { order: order._id }
+            });
+            order.status = 'confirmed';
+            await order.save();
+        } catch (err) {
+            await release();
+            order.status = 'cancelled';
+            await order.save();
+            return res.status(err.status || 400).json({ success: false, message: err.message });
+        }
+    }
+
+    if (req.user) {
+        await notify(req.user._id, { title: 'Order placed', message: `Order total ${total}.`, category: 'order' });
+    }
     const obj = order.toObject();
     obj.id = String(obj._id);
     res.status(201).json({ success: true, order: obj });
@@ -302,15 +383,35 @@ exports.updateOrderStatus = asyncHandler(async (req, res) => {
         return res.status(400).json({ success: false, message: 'status is required' });
     }
 
-    const o = await Order.findByIdAndUpdate(
-        req.params.id,
-        { status },
-        { new: true, runValidators: true }
-    );
+    const allowed = ['pending', 'confirmed', 'processing', 'dispatched', 'delivered', 'cancelled'];
+    if (!allowed.includes(status)) {
+        return res.status(400).json({ success: false, message: 'Invalid status' });
+    }
 
-    if (!o) {
+    const existing = await Order.findById(req.params.id);
+    if (!existing) {
         return res.status(404).json({ success: false, message: 'Order not found' });
     }
+    if (req.user.role !== 'admin') {
+        // Vendors may only update orders that contain one of their items.
+        const itemIds = existing.items.map((i) => i.item).filter(Boolean);
+        const owns = itemIds.length
+            ? await HardwareItem.exists({ _id: { $in: itemIds }, vendor: req.user._id })
+            : null;
+        if (!owns) return res.status(403).json({ success: false, message: 'Forbidden' });
+    }
+    if (status === 'cancelled' && existing.status !== 'cancelled' && existing.status !== 'delivered') {
+        // Return reserved stock.
+        await Promise.all(existing.items.filter((i) => i.item).map((i) =>
+            HardwareItem.updateOne({ _id: i.item }, { $inc: { stock: i.quantity } })));
+        if (existing.paymentMethod === 'wallet' && existing.user && existing.status !== 'pending') {
+            await walletBridge.credit(existing.user, existing.total, {
+                type: 'refund', allowFrozen: true, description: `Refund for cancelled order ${existing._id}`
+            });
+        }
+    }
+    existing.status = status;
+    const o = await existing.save();
 
     const obj = o.toObject();
     obj.id = String(obj._id);
@@ -324,7 +425,11 @@ exports.create = asyncHandler(async (req, res) => {
     const type = (req.body || {}).type;
 
     switch (type) {
-        case 'shop':    return exports.createShop(req, res);
+        case 'shop':
+            if (!req.user || !['vendor', 'admin'].includes(req.user.role)) {
+                return res.status(403).json({ success: false, message: 'Vendor account required' });
+            }
+            return exports.createShop(req, res);
         case 'product': return createProductHandler(req, res);
         case 'order':   return exports.createOrder(req, res);
         default:
@@ -386,8 +491,8 @@ async function listProductsHandler(req, res) {
     if (shopId) filter.shop = shopId;
     if (q) {
         filter.$or = [
-            { name: { $regex: q, $options: 'i' } },
-            { description: { $regex: q, $options: 'i' } }
+            { name: { $regex: escapeRegex(q), $options: 'i' } },
+            { description: { $regex: escapeRegex(q), $options: 'i' } }
         ];
     }
 

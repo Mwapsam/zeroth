@@ -1,3 +1,4 @@
+const escapeRegex = require('../utils/escapeRegex');
 const express = require('express');
 const { body } = require('express-validator');
 const router = express.Router();
@@ -6,7 +7,10 @@ const path = require('path');
 
 const EducationResource = require('../models/EducationResource');
 const Institution = require('../models/Institution');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requireRole } = require('../middleware/auth');
+const pick = (obj, keys) =>
+  keys.reduce((out, k) => (obj && obj[k] !== undefined ? { ...out, [k]: obj[k] } : out), {});
+
 const { asyncHandler } = require('../middleware/errorHandler');
 const { handleValidation } = require('../middleware/validate');
 const { pdfUpload, imageUpload } = require('../middleware/upload');
@@ -14,7 +18,7 @@ const { pdfUpload, imageUpload } = require('../middleware/upload');
 /* ---- Institutions ---- */
 router.get('/institutions', asyncHandler(async (req, res) => {
   const filter = {};
-  if (req.query.type) filter.type = req.query.type;
+  if (req.query.type) filter.type = String(req.query.type);
   const items = await Institution.find(filter).sort({ name: 1 });
   res.json({ success: true, items });
 }));
@@ -22,18 +26,21 @@ router.get('/institutions', asyncHandler(async (req, res) => {
 router.post(
   '/institutions',
   requireAuth,
+  requireRole('admin'),
   [
     body('name').notEmpty(),
     body('type').isIn(['university', 'college', 'highschool', 'primaryschool'])
   ],
   handleValidation,
   asyncHandler(async (req, res) => {
-    const item = await Institution.create(req.body);
+    const item = await Institution.create(
+      pick(req.body, ['name', 'type', 'location', 'website', 'logo', 'description'])
+    );
     res.status(201).json({ success: true, item });
   })
 );
 
-router.delete('/institutions/:id', requireAuth, asyncHandler(async (req, res) => {
+router.delete('/institutions/:id', requireAuth, requireRole('admin'), asyncHandler(async (req, res) => {
   await Institution.deleteOne({ _id: req.params.id });
   res.json({ success: true });
 }));
@@ -44,7 +51,7 @@ router.get('/library', asyncHandler(async (req, res) => {
   if (req.query.free === 'true') filter.price = 0;
   if (req.query.paid === 'true') filter.price = { $gt: 0 };
   if (req.query.category) filter.category = req.query.category;
-  if (req.query.q) filter.title = new RegExp(req.query.q, 'i');
+  if (req.query.q) filter.title = new RegExp(escapeRegex(req.query.q), 'i');
   const items = await EducationResource.find(filter).sort({ createdAt: -1 });
   res.json({ success: true, items });
 }));

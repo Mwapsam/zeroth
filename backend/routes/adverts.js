@@ -1,16 +1,16 @@
+const escapeRegex = require('../utils/escapeRegex');
 const express = require('express');
 const { body, query } = require('express-validator');
 const router = express.Router();
 const path = require('path');
 
 const Advert = require('../models/Advert');
-const Wallet = require('../models/Wallet');
-const Transaction = require('../models/Transaction');
+const walletBridge = require('../utils/walletBridge');
 const { requireAuth, optionalAuth } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/errorHandler');
 const { handleValidation } = require('../middleware/validate');
 const { imageUpload } = require('../middleware/upload');
-const { ADVERT_TIERS, TX_TYPES, TX_STATUS } = require('../config/constants');
+const { ADVERT_TIERS, TX_TYPES } = require('../config/constants');
 
 router.get(
   '/',
@@ -25,7 +25,7 @@ router.get(
     const filter = { status: 'active' };
     if (req.query.category) filter.category = req.query.category;
     if (req.query.tier) filter.tier = req.query.tier;
-    if (req.query.q) filter.title = new RegExp(req.query.q, 'i');
+    if (req.query.q) filter.title = new RegExp(escapeRegex(req.query.q), 'i');
     filter.$or = [{ expiresAt: { $gt: new Date() } }, { expiresAt: null }];
 
     const items = await Advert.find(filter).sort({ tier: -1, createdAt: -1 }).limit(200);
@@ -84,27 +84,19 @@ router.post(
       expiresAt: new Date(Date.now() + tierMeta.days * 24 * 60 * 60 * 1000)
     });
 
-    // Charge wallet if paid tier
+    // Charge wallet if paid tier. Paid adverts stay 'pending' until an admin approves them.
     if (tierMeta.price > 0) {
-      const wallet = await Wallet.findOne({ user: req.user._id });
-      if (!wallet) return res.status(404).json({ success: false, message: 'Wallet not found' });
       try {
-        await wallet.debit(tierMeta.price);
-        await Transaction.create({
-          user: req.user._id,
-          wallet: wallet._id,
+        await walletBridge.debit(req.user, tierMeta.price, {
           type: TX_TYPES.ADVERT_PAYMENT,
-          status: TX_STATUS.COMPLETED,
-          amount: tierMeta.price,
-          currency: wallet.currency,
           description: `Advert payment — ${tier} tier`,
-          balanceAfter: wallet.balance
+          metadata: { advert: advert._id }
         });
-      } catch (err) {
-        // Rollback advert if insufficient balance
-        advert.status = 'rejected';
+        advert.paidAt = new Date();
         await advert.save();
-        return res.status(402).json({ success: false, message: 'Insufficient wallet balance to publish this ad' });
+      } catch (err) {
+        await advert.deleteOne();
+        return res.status(402).json({ success: false, message: err.message || 'Insufficient wallet balance to publish this ad' });
       }
     }
 
@@ -129,7 +121,16 @@ router.patch(
     if (!isOwner && req.user.role !== 'admin') {
       return res.status(403).json({ success: false, message: 'Forbidden' });
     }
-    if (req.body.status) advert.status = req.body.status;
+    if (req.body.status) {
+      // Owners may only take their advert down; publishing/rejecting is an admin action.
+      if (req.user.role !== 'admin' && req.body.status !== 'expired') {
+        return res.status(403).json({ success: false, message: 'Only an admin can change this status' });
+      }
+      if (req.body.status === 'active' && advert.tier !== 'free' && !advert.paidAt) {
+        return res.status(409).json({ success: false, message: 'Paid-tier advert has not been paid' });
+      }
+      advert.status = req.body.status;
+    }
     if (req.body.title) advert.title = req.body.title;
     if (req.body.description) advert.description = req.body.description;
     await advert.save();

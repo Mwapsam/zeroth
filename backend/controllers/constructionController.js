@@ -47,12 +47,27 @@ exports.listContractors = asyncHandler(async (req, res) => {
 });
 
 exports.createBooking = asyncHandler(async (req, res) => {
-    const { type, services, total, contact, location, notes } = req.body;
+    const { type, contact, location, notes } = req.body || {};
+    const requested = Array.isArray(req.body && req.body.services) ? req.body.services.slice(0, 50) : [];
+
+    // Prices come from the service catalogue, never from the client.
+    const ids = requested.map((s) => s && (s.serviceId || s.id)).filter((id) => /^[a-f0-9]{24}$/i.test(String(id)));
+    const catalogue = await ConstructionService.find({ _id: { $in: ids }, isActive: true });
+    const byId = new Map(catalogue.map((c) => [String(c._id), c]));
+    const services = [];
+    for (const s of requested) {
+        const svc = byId.get(String(s && (s.serviceId || s.id)));
+        const quantity = Math.max(1, Math.floor(Number(s && s.quantity) || 1));
+        if (svc) services.push({ serviceId: svc._id, name: svc.name, price: svc.price, quantity });
+        else if (s && s.name) services.push({ name: String(s.name).slice(0, 120), price: 0, quantity }); // priced on quote
+    }
+    const total = Math.round(services.reduce((t, s) => t + s.price * s.quantity, 0) * 100) / 100;
 
     const booking = await ConstructionBooking.create({
         user: req.user?._id,
         reference: generateRef('CON'),
-        type, services, total, contact, location, notes
+        type: type === 'booking' ? 'booking' : 'quote',
+        services, total, contact, location, notes
     });
     res.status(201).json({
         success: true, message: type === 'quote' ? 'Quote request received' : 'Booking received',

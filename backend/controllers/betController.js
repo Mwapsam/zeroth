@@ -1,6 +1,7 @@
 /* ============================================================
    BET CONTROLLER
    ============================================================ */
+const escapeRegex = require('../utils/escapeRegex');
 const { BetEvent, Bet } = require('../models/Bet');
 const User = require('../models/User');
 const Payment = require('../models/Payment');
@@ -27,7 +28,7 @@ exports.listEvents = asyncHandler(async (req, res) => {
     if (sport) filter.sport = sport;
     if (status) filter.status = status;
     if (mode === 'pvp') filter.pvpEnabled = true;
-    if (q) filter.eventName = { $regex: q, $options: 'i' };
+    if (q) filter.eventName = { $regex: escapeRegex(q), $options: 'i' };
 
     const events = await BetEvent.find(filter)
         .sort({ startTime: 1 })

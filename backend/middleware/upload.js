@@ -75,9 +75,17 @@ const storage = multer.diskStorage({
 /* ---------- File filter ---------- */
 const ALLOWED_MIME = /^(image\/(png|jpe?g|gif|webp|avif)|video\/(mp4|webm|quicktime|ogg)|audio\/(mpeg|mp3|wav|ogg|webm|m4a|x-m4a))/i;
 
+const ALLOWED_EXT = new Set([
+    '.png', '.jpg', '.jpeg', '.gif', '.webp', '.avif',
+    '.mp4', '.webm', '.mov', '.ogg', '.ogv',
+    '.mp3', '.wav', '.oga', '.m4a', '.weba'
+]);
+
 const fileFilter = (_req, file, cb) => {
     const mime = String(file.mimetype || '');
-    if (ALLOWED_MIME.test(mime)) return cb(null, true);
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    // Both the MIME type and the extension must be allowed.
+    if (ALLOWED_MIME.test(mime) && ALLOWED_EXT.has(ext)) return cb(null, true);
 
     const err = new Error(`Unsupported file type: ${mime || 'unknown'}`);
     err.code = 'LIMIT_UNEXPECTED_FILE';
@@ -151,14 +159,46 @@ function ensureDir(dir) {
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 }
 
-function makeUploader(subdir, allowed) {
-    const dir = path.join(UPLOAD_DIR, subdir);
-    ensureDir(dir);
-    const extRegex = new RegExp(`^\.(${allowed.source})$`, 'i');
-    const mimeRegex = new RegExp(`/(${allowed.source})$`, 'i');
+/*
+ * Strict per-kind allowlists. A file is accepted only if BOTH its extension
+ * and its declared MIME type are on the list for its kind, so an .html file
+ * sent as image/png (or vice versa) is rejected. SVG/HTML are never allowed.
+ */
+const KINDS = {
+    images: {
+        ext: ['.jpg', '.jpeg', '.png', '.webp', '.gif'],
+        mime: ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+    },
+    pdfs: {
+        ext: ['.pdf'],
+        mime: ['application/pdf']
+    },
+    media: {
+        ext: ['.jpg', '.jpeg', '.png', '.webp', '.mp4', '.webm', '.mp3', '.mpeg', '.m4a'],
+        mime: ['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/webm', 'audio/mpeg',
+               'audio/mp3', 'audio/mp4', 'audio/x-m4a', 'audio/webm', 'video/mpeg']
+    }
+};
+
+function isAllowed(kind, file) {
+    const rule = KINDS[kind];
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const mime = String(file.mimetype || '').toLowerCase();
+    return Boolean(rule) && rule.ext.includes(ext) && rule.mime.includes(mime);
+}
+
+/**
+ * makeUploader(kind)                    -> all fields use `kind`
+ * makeUploader({ field: kind, ... })    -> per-field kinds (for upload.fields())
+ */
+function makeUploader(kindOrMap) {
+    const kindFor = (field) => (typeof kindOrMap === 'string' ? kindOrMap : kindOrMap[field]);
+    const kinds = typeof kindOrMap === 'string' ? [kindOrMap] : Object.values(kindOrMap);
+    kinds.forEach((k) => ensureDir(path.join(UPLOAD_DIR, k)));
+
     return multer({
         storage: multer.diskStorage({
-            destination: (_req, _file, cb) => cb(null, dir),
+            destination: (_req, file, cb) => cb(null, path.join(UPLOAD_DIR, kindFor(file.fieldname) || 'misc')),
             filename: (_req, file, cb) => {
                 const ext = path.extname(file.originalname).toLowerCase();
                 cb(null, `${Date.now()}-${nanoid(10)}${ext}`);
@@ -166,16 +206,31 @@ function makeUploader(subdir, allowed) {
         }),
         limits: { fileSize: MAX_BYTES },
         fileFilter: (_req, file, cb) => {
-            const ext = path.extname(file.originalname || '');
-            if (extRegex.test(ext) || mimeRegex.test(file.mimetype || '')) return cb(null, true);
-            const err = new Error(`File type not allowed: ${file.mimetype}`);
+            const kind = kindFor(file.fieldname);
+            if (kind && isAllowed(kind, file)) return cb(null, true);
+            const err = new Error(`File type not allowed: ${file.originalname}`);
             err.code = 'LIMIT_UNEXPECTED_FILE';
+            err.status = 415;
             cb(err);
         }
     });
 }
 
+/** Public URL for a stored file (e.g. /uploads/images/123-abc.jpg). */
+function publicUrl(file) {
+    if (!file) return undefined;
+    const rel = path.relative(UPLOAD_DIR, file.path).split(path.sep).join('/');
+    return `/uploads/${rel}`;
+}
+
+exports.makeUploader = makeUploader;
+exports.publicUrl = publicUrl;
+exports.UPLOAD_DIR = UPLOAD_DIR;
+exports.isAllowed = isAllowed;
 exports.ensureDir   = ensureDir;
-exports.imageUpload = makeUploader('images', /jpeg|jpg|png|webp|gif/);
-exports.pdfUpload   = makeUploader('pdfs', /pdf/);
-exports.mediaUpload = makeUploader('media', /jpeg|jpg|png|webp|mp4|mpeg|mp3|m4a|webm/);
+exports.imageUpload = makeUploader('images');
+exports.pdfUpload   = makeUploader('pdfs');
+exports.mediaUpload = makeUploader('media');
+// Combined uploaders for routes that take two files in one request.
+exports.libraryUpload = makeUploader({ pdf: 'pdfs', cover: 'images' });
+exports.entertainmentUpload = makeUploader({ media: 'media', thumbnail: 'images' });

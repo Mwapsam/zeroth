@@ -32,7 +32,9 @@ router.delete('/shops/:id',
     ctrl.deleteShop);
 
 /* Vendor registration */
-router.post('/vendor/register', ctrl.vendorRegister);
+router.post('/vendor/register', requireAuth, ctrl.vendorRegister);
+router.get('/vendor/requests', requireAuth, requireRole('admin'), ctrl.listVendorRequests);
+router.post('/vendor/:userId/:action(approve|reject)', requireAuth, requireRole('admin'), ctrl.reviewVendor);
 
 /* ---- Orders ---- */
 router.post('/orders',       optionalAuth, ctrl.createOrder);

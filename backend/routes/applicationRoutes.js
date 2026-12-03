@@ -12,8 +12,8 @@ router.post('/',
     applicationRules, validate,
     ctrl.create);
 
-/* Mine — auth OR ?email= for guests */
-router.get('/mine', optionalAuth, ctrl.listMine);
+/* Mine — signed-in users only (looking up by email leaked other people's records) */
+router.get('/mine', requireAuth, ctrl.listMine);
 
 /* Admin */
 router.get('/',

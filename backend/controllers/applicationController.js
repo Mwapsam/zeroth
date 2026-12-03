@@ -75,9 +75,9 @@ exports.create = asyncHandler(async (req, res) => {
 exports.listMine = asyncHandler(async (req, res) => {
     const { page, limit, skip } = paginate(req.query);
 
-    const filter = req.user
-        ? { user: req.user._id }
-        : { applicantEmail: String(req.query.email || '').toLowerCase() };
+    const filter = req.user.email
+        ? { $or: [{ user: req.user._id }, { applicantEmail: req.user.email }] }
+        : { user: req.user._id };
 
     const [applications, total] = await Promise.all([
         Application.find(filter).skip(skip).limit(limit).sort({ createdAt: -1 }),
