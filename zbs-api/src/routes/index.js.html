@@ -1,0 +1,19 @@
+const router = require('express').Router();
+
+router.get('/health', (_req, res) => res.json({ ok: true, service: 'zbs-api', ts: Date.now() }));
+
+router.use('/auth', require('./auth'));
+router.use('/wallet', require('./wallet'));
+router.use('/payments', require('./payments'));
+router.use('/partners', require('./partners'));
+router.use('/shares', require('./shares'));
+router.use('/finance', require('./finance'));
+router.use('/rentals', require('./rentals'));
+router.use('/entertainment', require('./entertainment'));
+router.use('/hubs', require('./hubs'));
+router.use('/services', require('./services'));
+router.use('/adverts', require('./adverts'));
+router.use('/search', require('./search'));
+router.use('/admin', require('./admin'));
+
+module.exports = router;

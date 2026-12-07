@@ -1,0 +1,36 @@
+zbs-api/
+├── package.json
+├── .env.example
+├── .gitignore
+├── data/                       ← auto-created JSON db
+├── public/
+│   └── api-client.js           ← drop-in browser client
+└── src/
+    ├── server.js
+    ├── app.js
+    ├── config.js
+    ├── db.js
+    ├── middleware/
+    │   ├── auth.js
+    │   ├── error.js
+    │   └── rateLimit.js
+    ├── utils/
+    │   ├── id.js
+    │   ├── password.js
+    │   ├── jwt.js
+    │   └── validate.js
+    └── routes/
+        ├── index.js
+        ├── auth.js
+        ├── users.js
+        ├── services.js
+        ├── partners.js
+        ├── shares.js
+        ├── adverts.js
+        ├── wallet.js
+        ├── payments.js
+        ├── stats.js
+        ├── search.js
+        └── hubs.js            ← agriculture, financial, brokerage, education,
+                                  betting, etf, chess, rental, market, consultation,
+                                  prohire, construction, entertainment, social

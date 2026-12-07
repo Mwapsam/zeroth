@@ -1,0 +1,84 @@
+const router = require('express').Router();
+const db = require('../db');
+const { requireAuth } = require('../middleware');
+const { bad, parseJSON, clampInt } = require('../utils');
+
+const TAB_TO_KIND = {
+  cartoons: 'cartoon', music: 'music', movies: 'movie',
+  sports: 'sport', tvstations: 'tvstation',
+};
+
+const hydrate = r => r && ({ ...r, meta: parseJSON(r.meta, {}) });
+
+// GET /api/entertainment/summary  → tab badge counters
+router.get('/summary', (_req, res) => {
+  const out = {};
+  for (const [tab, kind] of Object.entries(TAB_TO_KIND)) {
+    out[tab] = db.prepare("SELECT COUNT(*) AS n FROM hub_items WHERE hub='entertainment' AND kind=? AND status='active'").get(kind).n;
+  }
+  res.json({ ok: true, data: out });
+});
+
+// GET /api/entertainment/:tab?q=
+router.get('/:tab', (req, res, next) => {
+  try {
+    const kind = TAB_TO_KIND[req.params.tab];
+    if (!kind) throw bad('Unknown entertainment tab', 404);
+
+    const { q } = req.query;
+    const args = [kind];
+    let sql = "SELECT * FROM hub_items WHERE hub='entertainment' AND kind=? AND status='active'";
+    if (q) { sql += ' AND title LIKE ?'; args.push(`%${q}%`); }
+    sql += ' ORDER BY featured DESC, id DESC LIMIT 200';
+
+    const rows = db.prepare(sql).all(...args);
+    res.json({ ok: true, data: rows.map(hydrate), meta: { count: rows.length } });
+  } catch (e) { next(e); }
+});
+
+// POST /api/entertainment/:tab   (user / admin upload)
+router.post('/:tab', requireAuth, (req, res, next) => {
+  try {
+    const kind = TAB_TO_KIND[req.params.tab];
+    if (!kind) throw bad('Unknown entertainment tab', 404);
+    const { title, description, imageUrl, price = 0, meta = {} } = req.body || {};
+    if (!title) throw bad('Title is required');
+
+    const info = db.prepare(`
+      INSERT INTO hub_items (hub, kind, title, description, price, image_url, owner_id, status, meta)
+      VALUES ('entertainment', ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(kind, title, description || null, Number(price) || 0, imageUrl || null,
+           req.user.id, req.user.role === 'admin' ? 'active' : 'pending', JSON.stringify(meta));
+
+    res.status(201).json({ ok: true, data: { id: info.lastInsertRowid, status: 'pending' } });
+  } catch (e) { next(e); }
+});
+
+// POST /api/entertainment/tvstations  (Add Station modal)
+router.post('/tvstations/add', requireAuth, (req, res, next) => {
+  try {
+    const { name, type = 'streaming', url, emoji = '📺' } = req.body || {};
+    if (!name) throw bad('Station name is required');
+    const info = db.prepare(`
+      INSERT INTO hub_items (hub, kind, title, owner_id, status, meta)
+      VALUES ('entertainment', 'tvstation', ?, ?, 'active', ?)
+    `).run(name, req.user.id, JSON.stringify({ type, url: url || null, emoji }));
+    res.status(201).json({ ok: true, data: { id: info.lastInsertRowid } });
+  } catch (e) { next(e); }
+});
+
+// DELETE /api/entertainment/:tab/:id  (owner or admin)
+router.delete('/:tab/:id', requireAuth, (req, res, next) => {
+  try {
+    const kind = TAB_TO_KIND[req.params.tab];
+    if (!kind) throw bad('Unknown tab', 404);
+    const item = db.prepare("SELECT * FROM hub_items WHERE id=? AND hub='entertainment' AND kind=?")
+      .get(req.params.id, kind);
+    if (!item) throw bad('Item not found', 404);
+    if (req.user.role !== 'admin' && item.owner_id !== req.user.id) throw bad('Forbidden', 403);
+    db.prepare('DELETE FROM hub_items WHERE id = ?').run(item.id);
+    res.json({ ok: true, data: { deleted: item.id } });
+  } catch (e) { next(e); }
+});
+
+module.exports = router;
