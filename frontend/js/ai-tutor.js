@@ -268,20 +268,23 @@ is_student = True # boolean
        RESPONSE ENGINE
        ================================================================ */
     async function generateAnswer(question, level, subject, atts) {
-        // 1) Backend AI (POST /api/ai/chat; signed-in users only). Text from
-        //    attached text files is included; images are not sent to the model.
-        if (window.API?.ai?.chat && window.API.isLoggedIn() && (question || '').trim()) {
+        // 1) Backend AI
+        if (window.API?.aiTutor?.ask) {
             try {
-                const fileText = atts.filter(a => a.kind === 'file' && a.text)
-                    .map(a => `\n\n[${a.name}]\n${String(a.text).slice(0, 1500)}`).join('');
-                const message = (question + fileText).slice(0, 2000);
-                const res = await window.API.ai.chat(message, {
-                    level: String(level || '').slice(0, 40) || undefined,
-                    subject: String(subject || '').slice(0, 60) || undefined
-                });
-                if (res && res.reply && res.source !== 'fallback') return res.reply;
+                const payload = {
+                    question, level, subject,
+                    attachments: atts.map(a => ({
+                        kind: a.kind,
+                        name: a.name,
+                        mime: a.mime,
+                        dataUrl: a.kind === 'image' ? a.dataUrl : undefined,
+                        text: a.text
+                    }))
+                };
+                const res = await window.API.aiTutor.ask(payload);
+                if (res && (res.answer || res.text)) return res.answer || res.text;
             } catch (err) {
-                console.warn('[AITutor] backend unavailable, using local answers:', err.message);
+                console.warn('[AITutor] backend failed, using local KB:', err.message);
             }
         }
 

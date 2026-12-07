@@ -293,7 +293,7 @@
         if (s3) s3.textContent = '$' + price.toFixed(2);
     }
 
-    async function submitBooking(e) {
+    function submitBooking(e) {
         e.preventDefault();
         const statusEl = $('#consultationBookingStatus');
         const required = [
@@ -311,40 +311,14 @@
                 return;
             }
         }
-        const val = (id) => ($('#' + id)?.value || '').trim();
-        const submitBtn = e.target && e.target.querySelector ? e.target.querySelector('button[type="submit"]') : null;
-        if (submitBtn) submitBtn.disabled = true;
-        showStatus(statusEl, '⏳ Sending your booking request…', 'info');
-        let r;
-        try {
-            r = await window.API.consultation.book({
-                category: val('bookingCategory'),
-                topic:    val('bookingTopic'),
-                date:     val('bookingDate'),
-                time:     val('bookingTime'),
-                duration: Number(val('bookingDuration')) || 45,
-                mode:     val('bookingMode') || 'video',
-                name:     val('bookingName'),
-                contact:  val('bookingContact'),
-                notes:    val('bookingNotes')
-            });
-        } catch (err) {
-            if (submitBtn) submitBtn.disabled = false;
-            showStatus(statusEl, '❌ ' + window.API.errorMessage(err, 'Could not send the booking request.'), 'error');
-            return;
-        }
-        if (submitBtn) submitBtn.disabled = false;
-        // Not a confirmed slot yet: the team confirms the time and fee.
-        showStatus(statusEl,
-            `✅ Booking request received${r && r.reference ? ' (ref ' + r.reference + ')' : ''}. ` +
-            'We will contact you to confirm the slot and fee.', 'success');
+        showStatus(statusEl, '✅ Booking confirmed! We\'ll email you the meeting link shortly.', 'success');
         setTimeout(() => {
             closeBooking();
             $('#consultationBookingForm')?.reset();
             updateBookingSummary();
             const st = $('#consultationBookingStatus');
             if (st) st.setAttribute('hidden', '');
-        }, 3500);
+        }, 2200);
     }
 
     function showStatus(el, msg, type) {

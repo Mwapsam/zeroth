@@ -18,11 +18,14 @@
     const meta = document.querySelector('meta[name="api-base"]');
     if (meta && meta.content) return meta.content.replace(/\/+$/, '');
     if (window.ZBS_API_BASE) return String(window.ZBS_API_BASE).replace(/\/+$/, '');
-    return ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port)
+    return (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
       ? 'http://localhost:5000/api'
-      : location.origin + '/api';
+      : 'https://api.zeroth.co.zm/api';
   })();
 
+  const SOCKET_BASE = API_BASE.replace(/\/api$/, '');
+  const TOKEN_KEY = 'zbs_jwt';
+  const USER_KEY  = 'zbs_user';
 
   /* ---------------- DOM HELPERS ---------------- */
   const $  = (s, r = document) => r.querySelector(s);
@@ -49,17 +52,25 @@
     return new Date(ts).toLocaleDateString();
   };
 
-  /* ---------------- SESSION (window.API) ---------------- */
-  function token() { return window.API ? window.API.getToken() : null; }
+  /* ---------------- TOKEN ---------------- */
+  function token() { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } }
   function currentUser() {
-    const u = window.API ? window.API.getUser() : null;
-    return u ? Object.assign({}, u, { id: String(u.id || u._id || ''), name: u.name || u.fullName || '' }) : null;
+    try { return JSON.parse(localStorage.getItem(USER_KEY) || 'null'); }
+    catch { return null; }
+  }
+  function authHeaders(extra = {}) {
+    const t = token();
+    return t ? { ...extra, Authorization: 'Bearer ' + t } : extra;
   }
 
   async function apiFetch(path, opts = {}) {
-    let body = opts.body;
-    if (typeof body === 'string') { try { body = JSON.parse(body); } catch { /* leave as is */ } }
-    return window.API.request(path, { method: opts.method || 'GET', body });
+    const res = await fetch(API_BASE + path, {
+      ...opts,
+      headers: authHeaders(opts.headers || {})
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+    return data;
   }
 
   /* ---------------- TOAST ---------------- */
@@ -85,55 +96,52 @@
     conversations: [],           // inbox rows
     messages: [],                // messages in the open thread
     unread: 0,
-    pollTimer: null,
+    socket: null,
     attachments: [],             // pending composer attachments (already uploaded)
     uploading: 0,
     search: ''
   };
 
-  /* ---------------- POLLING (no websocket server) ----------------
-     Open panel: refresh the inbox and the open thread every 10 s.
-     Closed: refresh the unread badge every 60 s. */
+  /* ---------------- SOCKET.IO ---------------- */
   function connectSocket() {
-    stopPolling();
-    if (!token()) return;
-    const tick = async () => {
-      if (!token()) return stopPolling();
-      if (document.hidden) return;
-      if (state.open) {
-        await refreshConversations();
-        if (state.activeOtherId) await refreshThread();
-      } else {
-        try {
-          const r = await window.API.messages.unreadCount();
-          const n = Number(r.count ?? r.unread ?? 0);
-          if (n > state.unread) toast('💬 New message');
-          state.unread = n;
-          renderMeta();
-        } catch (e) { /* offline: try again next tick */ }
-      }
-    };
-    state.pollTimer = setInterval(tick, state.open ? 10000 : 60000);
-  }
-  function stopPolling() {
-    if (state.pollTimer) clearInterval(state.pollTimer);
-    state.pollTimer = null;
-  }
+    if (!window.io || !token()) return;
+    if (state.socket && state.socket.connected) return;
 
-  /** Reload the open thread; only re-render when something changed. */
-  async function refreshThread() {
-    const otherId = state.activeOtherId;
-    if (!otherId) return;
-    try {
-      const r = await apiFetch(`/messages/${otherId}`);
-      if (otherId !== state.activeOtherId) return;
-      const msgs = r.messages || [];
-      const lastId = (m) => (m ? String(m.id || m._id) : '');
-      if (msgs.length !== state.messages.length || lastId(msgs[msgs.length - 1]) !== lastId(state.messages[state.messages.length - 1])) {
-        state.messages = msgs;
+    state.socket = window.io(SOCKET_BASE, {
+      auth: { token: token() },
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000
+    });
+
+    state.socket.on('connect', () => console.log('🔌 Social Hub socket connected'));
+
+    state.socket.on('message:new', (msg) => {
+      const otherId = msg.from?.id || msg.from?._id || msg.from;
+      const meId = currentUser()?.id;
+
+      if (String(otherId) !== String(state.activeOtherId)) {
+        if (String(msg.from?.id || msg.from?._id) !== String(meId)) {
+          toast(`💬 New message from ${msg.from?.name || 'someone'}`);
+        }
+      } else {
+        state.messages.push(msg);
         renderThread();
+        /* mark this message read immediately since the thread is open */
+        if (String(msg.to?.id || msg.to?._id) === String(meId)) {
+          apiFetch(`/messages/${msg.id || msg._id}/read`, { method: 'POST' }).catch(() => {});
+        }
       }
-    } catch (e) { /* keep the current view */ }
+      refreshConversations();
+    });
+
+    state.socket.on('message:read', ({ messageId }) => {
+      const m = state.messages.find(x => String(x.id || x._id) === String(messageId));
+      if (m) { m.isRead = true; renderThread(); }
+    });
+
+    state.socket.on('disconnect', () => console.log('🔌 Social Hub socket disconnected'));
   }
 
   /* ================================================================
@@ -425,7 +433,15 @@
     renderUploadProgress();
 
     try {
-      const data = await window.API.messages.upload(file);
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch(`${API_BASE}/messages/upload`, {
+        method: 'POST',
+        headers: authHeaders(),  // browser sets multipart boundary
+        body: fd
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Upload failed');
 
       state.attachments.push(data.attachment);
       renderComposer();
@@ -530,7 +546,6 @@
      ================================================================ */
   function setOpen(v) {
     state.open = v;
-    if (!v && state.pollTimer) connectSocket();   // slow down to the badge-only poll
     const panel = $('#shubPanel');
     const fab = $('#shubFab');
     if (panel) {
@@ -699,16 +714,9 @@
     });
 
     /* Refresh on login */
-    window.addEventListener('zbs:login', () => {
-      connectSocket();
+    document.addEventListener('zbs:login', () => {
+      if (state.open) connectSocket();
       refreshConversations();
-    });
-    window.addEventListener('zbs:logout', () => {
-      stopPolling();
-      state.conversations = []; state.messages = []; state.unread = 0;
-      state.activeOtherId = null; state.activeOther = null;
-      renderMeta();
-      if (state.open) setOpen(true);   // shows the sign-in prompt
     });
   }
 

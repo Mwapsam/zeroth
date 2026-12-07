@@ -1,52 +1,20 @@
 /* ==========================================================================
-   ZEROTH BUSINESS SOLUTIONS — MOBILE PARTNER GRID
+   ZEROTH BUSINESS SOLUTIONS — MOBILE PARTNER GRID (FIXED)
    File: js/mobile-partners.js
-   Load: <script src="js/mobile-partners.js" defer></script>  (before </body>)
-   --------------------------------------------------------------------------
-   Purpose
-     Mirrors every desktop partner slot inside #partnerSlotsContainer into
-     #partnersGridMobile so that — when the desktop radial 30-slot star is
-     hidden by CSS below 1024px — mobile and tablet users still see the full
-     partner roster as a clean responsive grid.
-
-   Guarantees
-     • Idempotent — safe to call repeatedly, never duplicates cells.
-     • Self-healing — MutationObserver rebuilds when desktop slots are
-       added, removed or replaced (e.g. loaded from an API).
-     • Accessible — keyboard reachable, aria-labels, 44px touch targets.
-     • Safe — no innerHTML, no globals leaked except window.ZBS hook.
-     • Dependency-free — no jQuery, no frameworks, works in every
-       evergreen browser (Chrome, Edge, Firefox, Safari, Samsung Internet).
    ========================================================================== */
 
 (function () {
   'use strict';
 
-  /* ------------------------------------------------------------------
-     Configuration
-     ------------------------------------------------------------------ */
   var DESKTOP_CONTAINER_ID = 'partnerSlotsContainer';
   var MOBILE_GRID_ID       = 'partnersGridMobile';
   var SLOT_SELECTOR        = '.partner-slot:not(.partner-slot-mobile)';
   var FALLBACK_LOGO        = 'images/logo-zbsfltgheader.png';
   var REBUILD_DEBOUNCE_MS  = 120;
 
-  /* ------------------------------------------------------------------
-     Internal state
-     ------------------------------------------------------------------ */
-  var rebuildTimer   = null;
-  var observer       = null;
+  var rebuildTimer = null;
+  var observer     = null;
 
-  /* ------------------------------------------------------------------
-     Helpers
-     ------------------------------------------------------------------ */
-
-  /**
-   * Copy every data-* attribute from source to target, preserving
-   * things like data-partner-id, data-category, data-region, etc.,
-   * so downstream handlers that read them keep working on mobile.
-   * data-slot is skipped because we set it explicitly.
-   */
   function copyDataAttributes(source, target) {
     Array.prototype.forEach.call(source.attributes, function (attr) {
       if (attr.name.indexOf('data-') !== 0) return;
@@ -56,21 +24,54 @@
     });
   }
 
+  /** Locate the original desktop twin for a given data-slot code. */
+  function findDesktopSlot(code) {
+    if (!code) return null;
+    var container = document.getElementById(DESKTOP_CONTAINER_ID);
+    if (!container) return null;
+    var safe = String(code).replace(/(["\\])/g, '\\$1');
+    return container.querySelector(
+      '.partner-slot:not(.partner-slot-mobile)[data-slot="' + safe + '"]'
+    );
+  }
+
   /**
-   * Build a single mobile partner cell from a desktop slot element.
-   * Uses createElement (not innerHTML) so partner names are never
-   * interpolated into markup — immune to accidental XSS if a partner
-   * name ever contains a quote or angle bracket.
+   * Fire the desktop twin's handlers.
+   * We dispatch multiple event types in case the original app
+   * relies on pointer/touch events for mobile support.
    */
+  function forwardToDesktop(cellEl) {
+    var code = cellEl.getAttribute('data-slot');
+    var desktop = findDesktopSlot(code);
+    
+    if (!desktop) {
+      console.warn('ZBS Mobile Partners: Could not find desktop twin for', code);
+      return;
+    }
+
+    // 1. Standard Click
+    var clickEvt = new MouseEvent('click', {
+      view: window,
+      bubbles: true,
+      cancelable: true
+    });
+    desktop.dispatchEvent(clickEvt);
+
+    // 2. Pointer Events (for apps using pointerdown/pointerup)
+    if (typeof PointerEvent !== 'undefined') {
+      desktop.dispatchEvent(new PointerEvent('pointerdown', { view: window, bubbles: true, cancelable: true }));
+      desktop.dispatchEvent(new PointerEvent('pointerup', { view: window, bubbles: true, cancelable: true }));
+    }
+  }
+
   function buildCellFromSlot(slot) {
     var code = slot.getAttribute('data-slot');
-    if (!code) return null; // star-center or malformed node
+    if (!code) return null;
 
-    var img  = slot.querySelector('.partner-logo-img');
-    var src  = (img && img.getAttribute('src')) || FALLBACK_LOGO;
-    var alt  = (img && img.getAttribute('alt')) || ('Partner ' + code);
-    var label = slot.getAttribute('aria-label') ||
-                ('View details and services for partner ' + code);
+    var img   = slot.querySelector('.partner-logo-img');
+    var src   = (img && img.getAttribute('src')) || FALLBACK_LOGO;
+    var alt   = (img && img.getAttribute('alt')) || ('Partner ' + code);
+    var label = slot.getAttribute('aria-label') || ('View details and services for partner ' + code);
 
     var cell = document.createElement('div');
     cell.className = 'partner-slot partner-slot-mobile';
@@ -101,33 +102,29 @@
     inner.appendChild(codeEl);
     cell.appendChild(inner);
 
+    /* ---- FIX: TAP HANDLER ---- */
+    cell.addEventListener('click', function (e) {
+      e.preventDefault();
+      // We stop propagation so it doesn't trigger twice if the app uses 
+      // event delegation on the document body.
+      e.stopPropagation(); 
+      
+      console.log('ZBS Mobile Partners: Tapped', code);
+      forwardToDesktop(cell);
+    });
+
     return cell;
   }
 
-  /* ------------------------------------------------------------------
-     Public build function
-     ------------------------------------------------------------------ */
-
-  /**
-   * Rebuild #partnersGridMobile from scratch using the current contents
-   * of #partnerSlotsContainer. Safe to call any time.
-   */
   function buildMobilePartnerGrid() {
     var grid      = document.getElementById(MOBILE_GRID_ID);
     var container = document.getElementById(DESKTOP_CONTAINER_ID);
-
-    if (!grid || !container) {
-      // One of the anchors isn't on the page — nothing to do.
-      return;
-    }
+    if (!grid || !container) return;
 
     var slots = container.querySelectorAll(SLOT_SELECTOR);
-
-    // If desktop slots aren't rendered yet, don't overwrite an existing
-    // mobile grid — let the observer fire again when they arrive.
     if (!slots.length) return;
 
-    var frag = document.createDocumentFragment();
+    var frag  = document.createDocumentFragment();
     var built = 0;
 
     Array.prototype.forEach.call(slots, function (slot) {
@@ -138,29 +135,16 @@
       }
     });
 
-    // Single atomic swap — avoids flicker and layout thrash.
-    grid.textContent = '';
+    grid.textContent = ''; 
     grid.appendChild(frag);
 
-    // Announce readiness. Any delegated click/keydown handler on
-    // document.body will automatically pick up the new nodes because
-    // events bubble from .partner-slot-mobile → .partners-grid-mobile
-    // → body.
     try {
       grid.dispatchEvent(new CustomEvent('zbs:mobilePartnerGridReady', {
         bubbles: true,
         detail: { count: built }
       }));
-    } catch (err) {
-      // CustomEvent unsupported (ancient browsers) — silently ignore.
-    }
-
-    return built;
+    } catch (_) {}
   }
-
-  /* ------------------------------------------------------------------
-     MutationObserver — keep mobile grid in sync with desktop slots
-     ------------------------------------------------------------------ */
 
   function scheduleRebuild() {
     if (rebuildTimer) clearTimeout(rebuildTimer);
@@ -169,9 +153,8 @@
 
   function observeDesktopSlots() {
     var container = document.getElementById(DESKTOP_CONTAINER_ID);
-    if (!container) return;
-    if (typeof MutationObserver === 'undefined') return; // IE10-safe fallback
-    if (observer) return; // already attached
+    if (!container || observer) return;
+    if (typeof MutationObserver === 'undefined') return;
 
     observer = new MutationObserver(scheduleRebuild);
     observer.observe(container, {
@@ -182,60 +165,17 @@
     });
   }
 
-  /* ------------------------------------------------------------------
-     Delegated keyboard support for the mobile grid
-     ------------------------------------------------------------------
-     The desktop slots may already be wired for keyboard via a global
-     handler. If that handler only binds to .partner-slot on the star
-     container, our cloned cells would be unreachable via keyboard.
-     This tiny delegated listener covers that gap without interfering
-     with any existing click handler (clicks bubble to the same
-     openPartnerModal function used by desktop slots).
-     ------------------------------------------------------------------ */
-
-  function attachKeyboardSupport() {
-    var grid = document.getElementById(MOBILE_GRID_ID);
-    if (!grid || grid.dataset.zbsKbBound === '1') return;
-
-    grid.addEventListener('keydown', function (e) {
-      var cell = e.target.closest && e.target.closest('.partner-slot-mobile');
-      if (!cell) return;
-      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
-        e.preventDefault();
-        cell.click(); // dispatches a real click → existing handler fires
-      }
-    });
-
-    grid.dataset.zbsKbBound = '1';
-  }
-
-  /* ------------------------------------------------------------------
-     Boot
-     ------------------------------------------------------------------ */
-
   function boot() {
     buildMobilePartnerGrid();
     observeDesktopSlots();
-    attachKeyboardSupport();
   }
 
   if (document.readyState === 'loading') {
-    // Script was loaded without defer — wait for DOM.
     document.addEventListener('DOMContentLoaded', boot);
   } else {
-    // defer / already-parsed — boot immediately.
     boot();
   }
 
-  /* ------------------------------------------------------------------
-     Public API
-     ------------------------------------------------------------------
-     window.ZBS.refreshMobilePartnerGrid()
-       → Force an immediate rebuild. Useful right after fetching
-         partners from an API and injecting them into the desktop
-         container, if you want the mobile grid to update before the
-         MutationObserver's 120 ms debounce fires.
-     ------------------------------------------------------------------ */
   window.ZBS = window.ZBS || {};
   window.ZBS.refreshMobilePartnerGrid = buildMobilePartnerGrid;
 })();

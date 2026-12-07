@@ -1,293 +1,574 @@
-/**
- * Payment Gateway
- * A universal payment overlay for all checkout flows.
- * Usage:
- *   window.paymentGateway.open({
- *       amount: 250.00,
- *       description: 'Market Hub Order',
- *       onSuccess: (details) => { ... },
- *       onFailure: (error) => { ... }
- *   });
- */
+/* ============================================================
+   ZBS PAYMENT GATEWAY — unified modal
+   Public: window.ZBSPayment.open(opts) / .close()
+   ============================================================ */
 (function () {
     'use strict';
 
-    window.paymentGateway = {
-        modal: null,
-        feedbackEl: null,
-        payBtn: null,
-        payAmountEl: null,
-        amountEl: null,
-        descEl: null,
-        currentAmount: 0,
-        currentDescription: '',
+    const API_RATES  = 'https://open.er-api.com/v6/latest/';
+    const MIN_AMOUNT = 1;
+
+    const overlay = document.getElementById('paymentModalOverlay');
+    if (!overlay) return;
+
+    const closeBtn       = document.getElementById('paymentModalClose');
+    const titleEl        = document.getElementById('paymentModalTitle');
+    const subtitleEl     = document.getElementById('paymentModalSubtitle');
+    const contextBox     = document.getElementById('payContext');
+    const contextText    = document.getElementById('payContextText');
+    const walletStrip    = document.getElementById('payWalletStrip');
+    const walletBalanceEl= document.getElementById('payWalletBalance');
+    const typeTabs       = document.getElementById('payTypeTabs');
+    const typeButtons    = typeTabs.querySelectorAll('.pay-type-tab');
+    const amountInput    = document.getElementById('payAmount');
+    const fromCurInput   = document.getElementById('payFromCurrency');
+    const toCurInput     = document.getElementById('payToCurrency');
+    const convertedEl    = document.getElementById('payConvertedResult');
+    const rateEl         = document.getElementById('payConversionRate');
+    const providerLabel  = document.getElementById('payProviderLabel');
+    const providerHidden = document.getElementById('paySelectedProvider');
+    const warningBox     = document.getElementById('payWarning');
+    const warningText    = document.getElementById('payWarningText');
+    const summaryBox     = document.getElementById('paySummary');
+    const submitBtn      = document.getElementById('paySubmitBtn');
+    const successBox     = document.getElementById('paySuccess');
+    const successTitle   = document.getElementById('paySuccessTitle');
+    const successMsg     = document.getElementById('paySuccessMsg');
+    const successDone    = document.getElementById('paySuccessDone');
+
+    const state = {
+        type: 'deposit',
+        context: '',
+        provider: '',
+        fromCurrency: 'ZMW',
+        toCurrency: 'ZMW',
+        amount: 0,
+        allowWithdraw: true,
         onSuccess: null,
-        onFailure: null,
-        paymentMethods: {},
-
-        init: function () {
-            this.modal = document.getElementById('paymentGatewayModal');
-            if (!this.modal) {
-                console.error('Payment Gateway modal HTML not found.');
-                return;
-            }
-            this.feedbackEl = document.getElementById('paymentFeedback');
-            this.payBtn = document.getElementById('paymentPayBtn');
-            this.payAmountEl = document.getElementById('paymentPayAmount');
-            this.amountEl = document.getElementById('paymentAmount');
-            this.descEl = document.getElementById('paymentDescription');
-            this.initPaymentMethods();
-            this.bindEvents();
-        },
-
-        initPaymentMethods: function () {
-            this.paymentMethods = {
-                'mobile-money': {
-                    label: 'Mobile Money',
-                    icon: '📱',
-                    fields: `
-                        <div class="form-group">
-                            <label for="payMobileNetwork">Network</label>
-                            <select id="payMobileNetwork" name="network" required>
-                                <option value="Airtel">Airtel Money</option>
-                                <option value="MTN">MTN Mobile Money</option>
-                                <option value="Zamtel">Zamtel Kwacha</option>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label for="payMobileNumber">Phone Number</label>
-                            <input type="tel" id="payMobileNumber" name="phone" placeholder="+260 97 000 0000" required />
-                        </div>
-                    `
-                },
-                // No card processor is connected yet, so card details are never
-                // collected: the server returns instructions for completing payment.
-                'card': {
-                    label: 'Card Payment',
-                    icon: '💳',
-                    fields: `
-                        <div class="form-group">
-                            <small style="display:block;color:#64748b;font-size:0.8rem;">
-                                You will receive instructions to complete the card payment.
-                                Your order is confirmed once the payment is received.
-                            </small>
-                        </div>
-                    `
-                },
-                'bank-transfer': {
-                    label: 'Bank Transfer',
-                    icon: '🏦',
-                    fields: `
-                        <div style="font-size: 0.9rem; color: #475569; line-height: 1.6;">
-                            <p><strong>Bank:</strong> Zanaco</p>
-                            <p><strong>Account Name:</strong> Zeroth Business Solutions Ltd.</p>
-                            <p><strong>Account No:</strong> 1234567890</p>
-                            <p><strong>Branch:</strong> Lusaka Main</p>
-                            <p style="margin-top: 8px;"><em>Please use your payment reference as the transfer narrative.</em></p>
-                        </div>
-                    `
-                }
-            };
-        },
-
-        bindEvents: function () {
-            this.modal.addEventListener('click', (e) => {
-                if (e.target === this.modal) {
-                    this.close();
-                }
-            });
-            document.getElementById('paymentMethodsList').addEventListener('change', (e) => {
-                if (e.target.name === 'paymentMethod') {
-                    this.renderMethodFields(e.target.value);
-                }
-            });
-            this.payBtn.addEventListener('click', () => this.processPayment());
-        },
-
-        updateCurrency: function () {
-            if (!window.currencyManager) return;
-            const fmt = (amt) => window.currencyManager.format(amt);
-            if (this.amountEl) this.amountEl.textContent = fmt(this.currentAmount);
-            if (this.payAmountEl) this.payAmountEl.textContent = fmt(this.currentAmount);
-        },
-
-        renderMethods: function () {
-            const list = document.getElementById('paymentMethodsList');
-            list.innerHTML = '';
-            let first = true;
-            for (const key in this.paymentMethods) {
-                const method = this.paymentMethods[key];
-                const optionDiv = document.createElement('div');
-                optionDiv.className = 'payment-method-option';
-                optionDiv.innerHTML = `
-                    <input type="radio" name="paymentMethod" id="pm-${key}" value="${key}" ${first ? 'checked' : ''}>
-                    <label class="payment-method-label" for="pm-${key}">
-                        <span class="pm-emoji">${method.icon}</span>
-                        <span>${method.label}</span>
-                    </label>
-                `;
-                list.appendChild(optionDiv);
-                if (first) {
-                    this.renderMethodFields(key);
-                    first = false;
-                }
-            }
-        },
-
-        renderMethodFields: function (methodKey) {
-            const container = document.getElementById('paymentDynamicForm');
-            const method = this.paymentMethods[methodKey];
-            container.innerHTML = method ? method.fields : '';
-        },
-
-        processPayment: function () {
-            this.feedbackEl.hidden = true;
-            const selectedMethod = this.modal.querySelector('input[name="paymentMethod"]:checked');
-            if (!selectedMethod) {
-                this.showFeedback('Please select a payment method.', 'error');
-                return;
-            }
-            const form = document.getElementById('paymentDynamicForm');
-            const inputs = form.querySelectorAll('input[required], select[required]');
-            let isValid = true;
-            for (const input of inputs) {
-                if (!input.value.trim()) {
-                    isValid = false;
-                    input.style.borderColor = '#dc2626';
-                } else {
-                    input.style.borderColor = '#cbd5e1';
-                }
-            }
-            if (!isValid) {
-                this.showFeedback('Please fill in all required fields.', 'error');
-                return;
-            }
-
-            this.payBtn.disabled = true;
-            this.payBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
-
-            if (!window.API || !window.API.requireLogin('🔒 Please sign in to pay')) { this.reset(); return; }
-
-            // Map the UI method to the backend's method enum.
-            const key = selectedMethod.value;
-            const network = (form.querySelector('[name="network"]') || {}).value;
-            const phone = (form.querySelector('[name="phone"]') || {}).value;
-            const method = key === 'mobile-money' ? String(network || 'mtn').toLowerCase()
-                : key === 'bank-transfer' ? 'bank'
-                : key; // 'card' | 'wallet'
-            const details = {
-                amount: this.currentAmount,
-                description: this.currentDescription,
-                method,
-                currency: window.currencyManager ? window.currencyManager.getCurrencyCode() : 'ZMW'
-            };
-
-            // No real payment provider is connected yet: external payments are
-            // recorded as PENDING and credited only after an admin confirms them.
-            const call = this.mode === 'deposit'
-                ? window.API.wallet.deposit(this.currentAmount, method, phone)
-                : window.API.payments.pay({
-                    amount: this.currentAmount,
-                    method,
-                    purpose: this.purpose || 'order',
-                    relatedId: this.relatedId,
-                    metadata: { description: this.currentDescription, phone }
-                });
-
-            call.then((r) => {
-                const pending = !!(r.transaction ? r.transaction.status === 'pending' : r.payment && r.payment.status === 'pending');
-                const result = Object.assign({}, details, {
-                    pending,
-                    reference: (r.payment && r.payment.reference) || (r.transaction && r.transaction.reference),
-                    payment: r.payment, transaction: r.transaction, instructions: r.instructions
-                });
-                if (pending) {
-                    this.showFeedback((r.instructions || 'Payment recorded.') + ' It will be confirmed shortly.', 'success');
-                    setTimeout(() => {
-                        const cb = this.onPending || this.onSuccess;
-                        if (cb) cb(result);
-                        this.close();
-                    }, 2500);
-                } else {
-                    this.showFeedback('Payment successful!', 'success');
-                    setTimeout(() => {
-                        if (this.onSuccess) this.onSuccess(result);
-                        this.close();
-                    }, 1200);
-                }
-                if (window.wallet && typeof window.wallet.sync === 'function') window.wallet.sync();
-            }).catch((err) => {
-                this.showFeedback(window.API.errorMessage(err, 'Payment failed. Please try again.'), 'error');
-                if (this.onFailure) this.onFailure(err);
-                this.reset();
-            });
-        },
-
-        showFeedback: function (message, type) {
-            this.feedbackEl.textContent = message;
-            this.feedbackEl.className = `payment-feedback ${type}`;
-            this.feedbackEl.hidden = false;
-        },
-
-        reset: function () {
-            this.feedbackEl.hidden = true;
-            this.payBtn.disabled = false;
-            this.updateCurrency();
-            this.payBtn.innerHTML = `<i class="fas fa-shield-alt"></i> Pay <span id="paymentPayAmount">${window.currencyManager ? window.currencyManager.format(this.currentAmount) : this.currentAmount}</span>`;
-            // Re-grab the payAmountEl reference since we just re-rendered
-            this.payAmountEl = document.getElementById('paymentPayAmount');
-        },
-
-        /**
-         * Opens the payment gateway.
-         * @param {object} options - Payment details.
-         * @param {number} options.amount - The amount to be paid.
-         * @param {string} options.description - A description of the payment.
-         * @param {function} options.onSuccess - Callback function to run on successful payment.
-         * @param {function} [options.onFailure] - Optional callback for failed payments.
-         * @param {function} [options.onPending] - Called when the payment is recorded but awaits confirmation.
-         * @param {string} [options.mode] - 'deposit' for wallet top-ups, otherwise 'payment'.
-         * @param {string} [options.purpose] - Backend payment purpose (order, rental, consultation, ...).
-         */
-        open: function (options) {
-            if (!this.modal) this.init(); // Initialize on first open
-            this.currentAmount = options.amount || 0;
-            this.currentDescription = options.description || 'For your order';
-            this.onSuccess = options.onSuccess;
-            this.onFailure = options.onFailure;
-            // onPending(details): called when the payment is recorded but awaits confirmation.
-            this.onPending = options.onPending;
-            // mode 'deposit' tops up the wallet; otherwise a payment for `purpose`.
-            this.mode = options.mode || 'payment';
-            this.purpose = options.purpose || 'order';
-            this.relatedId = options.relatedId;
-
-            this.descEl.textContent = this.currentDescription;
-            this.updateCurrency();
-
-            this.renderMethods();
-            this.reset();
-            this.modal.hidden = false;
-            // Use requestAnimationFrame for smooth transition
-            requestAnimationFrame(() => {
-                this.modal.classList.add('visible');
-            });
-        },
-
-        close: function () {
-            if (!this.modal) return;
-            this.modal.classList.remove('visible');
-            setTimeout(() => {
-                this.modal.hidden = true;
-                this.modal.querySelectorAll('input, select').forEach(i => i.value = '');
-                this.feedbackEl.hidden = true;
-            }, 300); // Wait for transition to complete
-        }
+        walletBalance: 0,
+        walletCurrency: 'ZMW',
+        rateCache: {},
     };
 
-    // Initialize the gateway when the page loads
-    document.addEventListener('DOMContentLoaded', () => {
-        window.paymentGateway.init();
+    // ---------- WALLET HELPERS ----------
+    function getWalletBalance() {
+        const disp = document.getElementById('walletBalanceDisplay');
+        if (disp) {
+            const attr = parseFloat(disp.getAttribute('data-currency-balance'));
+            if (!isNaN(attr)) return attr;
+        }
+        const el = document.getElementById('walletBalance');
+        if (el) {
+            const n = parseFloat(el.textContent.replace(/[^\d.]/g, ''));
+            if (!isNaN(n)) return n;
+        }
+        const stored = localStorage.getItem('zbs_wallet_balance');
+        return stored ? parseFloat(stored) : 0;
+    }
+
+    function getWalletCurrency() {
+        const cur = document.getElementById('walletBalanceCurrency');
+        if (cur && cur.textContent.trim()) return cur.textContent.trim();
+        return localStorage.getItem('zbs_wallet_currency') || 'ZMW';
+    }
+
+    function updateWalletDisplay(newBalance) {
+        const disp = document.getElementById('walletBalanceDisplay');
+        if (disp) {
+            disp.textContent = newBalance.toFixed(2);
+            disp.setAttribute('data-currency-balance', newBalance);
+        }
+        const cur = document.getElementById('walletBalanceCurrency');
+        if (cur) cur.textContent = state.walletCurrency;
+
+        const text = state.walletCurrency + ' ' + newBalance.toFixed(2);
+        const sidebar = document.getElementById('sidebarUserBalance');
+        if (sidebar) sidebar.textContent = text;
+        const drop = document.getElementById('dropdownWalletBalance');
+        if (drop) drop.textContent = text;
+        const header = document.getElementById('walletBalance');
+        if (header) header.textContent = newBalance.toFixed(2);
+
+        try {
+            localStorage.setItem('zbs_wallet_balance', String(newBalance));
+            localStorage.setItem('zbs_wallet_currency', state.walletCurrency);
+        } catch (_) {}
+    }
+
+    function setWalletStrip(show) {
+        walletStrip.hidden = !show;
+        if (show) {
+            state.walletBalance  = getWalletBalance();
+            state.walletCurrency = getWalletCurrency();
+            walletBalanceEl.textContent = state.walletCurrency + ' ' + state.walletBalance.toFixed(2);
+        }
+    }
+
+    // ---------- DROPDOWN PLUMBING ----------
+    function wireDropdown(dropdownId, triggerId, optionsId, displayId, hiddenInputId, onSelect) {
+        const dropdown = document.getElementById(dropdownId);
+        const trigger  = document.getElementById(triggerId);
+        const options  = document.getElementById(optionsId);
+        const display  = document.getElementById(displayId);
+        const hidden   = document.getElementById(hiddenInputId);
+
+        trigger.addEventListener('click', (e) => {
+            e.stopPropagation();
+            document.querySelectorAll('.pay-dropdown-options').forEach(el => {
+                if (el !== options) el.classList.remove('show');
+            });
+            document.querySelectorAll('.pay-dropdown-trigger').forEach(el => {
+                if (el !== trigger) el.classList.remove('active');
+            });
+            options.classList.toggle('show');
+            trigger.classList.toggle('active');
+        });
+
+        document.addEventListener('click', (e) => {
+            if (!dropdown.contains(e.target)) {
+                options.classList.remove('show');
+                trigger.classList.remove('active');
+            }
+        });
+
+        options.querySelectorAll('.pay-dropdown-item').forEach(item => {
+            item.addEventListener('click', () => {
+                const value = item.getAttribute('data-value');
+                const text  = item.querySelector('span').innerText;
+                const logo  = item.querySelector('.pay-logo-chip');
+
+                hidden.value = value;
+                display.innerHTML = '';
+                if (logo) {
+                    const clone = logo.cloneNode(true);
+                    const img = clone.querySelector('img');
+                    if (img) img.removeAttribute('onerror');
+                    display.appendChild(clone);
+                }
+                const span = document.createElement('span');
+                span.innerText = text;
+                display.appendChild(span);
+
+                options.querySelectorAll('.pay-dropdown-item')
+                       .forEach(i => i.classList.remove('selected'));
+                item.classList.add('selected');
+
+                options.classList.remove('show');
+                trigger.classList.remove('active');
+
+                if (onSelect) onSelect(value);
+            });
+        });
+    }
+
+    wireDropdown('payFromDropdown', 'payFromTrigger', 'payFromOptions',
+                 'payFromDisplay', 'payFromCurrency', (v) => {
+                     state.fromCurrency = v; convertCurrency();
+                 });
+    wireDropdown('payToDropdown', 'payToTrigger', 'payToOptions',
+                 'payToDisplay', 'payToCurrency', (v) => {
+                     state.toCurrency = v; convertCurrency();
+                 });
+    wireDropdown('payProviderDropdown', 'payProviderTrigger', 'payProviderOptions',
+                 'payProviderDisplay', 'paySelectedProvider', (v) => {
+                     state.provider = v;
+                     updateSummary();
+                     validateAmount();
+                 });
+
+    // ---------- CURRENCY CONVERSION ----------
+    async function convertCurrency() {
+        const amount = parseFloat(amountInput.value);
+        const from = state.fromCurrency;
+        const to   = state.toCurrency;
+
+        if (!amount || amount <= 0) {
+            convertedEl.innerText = '';
+            rateEl.innerText = '';
+            return;
+        }
+        if (from === to) {
+            convertedEl.innerText = `${amount.toFixed(2)} ${to}`;
+            rateEl.innerText = '1:1 Exchange Rate';
+            return;
+        }
+        convertedEl.innerText = 'Fetching rate…';
+        try {
+            let rate = state.rateCache[from] && state.rateCache[from][to];
+            if (!rate) {
+                const res  = await fetch(API_RATES + from);
+                const data = await res.json();
+                if (data.result === 'success') {
+                    state.rateCache[from] = data.rates;
+                    rate = data.rates[to];
+                }
+            }
+            if (!rate) throw new Error('rate not found');
+            convertedEl.innerText = `${(amount * rate).toFixed(2)} ${to}`;
+            rateEl.innerText = `1 ${from} = ${rate.toFixed(4)} ${to}`;
+        } catch (err) {
+            console.error(err);
+            convertedEl.innerText = 'Rate unavailable';
+            rateEl.innerText = '';
+        }
+    }
+
+    amountInput.addEventListener('input', () => {
+        state.amount = parseFloat(amountInput.value) || 0;
+        convertCurrency();
+        updateSummary();
+        validateAmount();
     });
 
+    // ---------- TRANSACTION TYPE ----------
+    typeButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+            typeButtons.forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            state.type = btn.getAttribute('data-pay-type');
+            applyTypeUi();
+            updateSummary();
+            validateAmount();
+        });
+    });
+
+    function applyTypeUi() {
+        if (state.type === 'deposit') {
+            titleEl.textContent = 'Deposit';
+            subtitleEl.textContent = 'Add funds to your wallet';
+            providerLabel.textContent = 'Deposit Via';
+            submitBtn.textContent = 'Proceed to Deposit';
+            setWalletStrip(false);
+        } else if (state.type === 'withdraw') {
+            titleEl.textContent = 'Withdraw';
+            subtitleEl.textContent = 'Withdraw funds from your wallet';
+            providerLabel.textContent = 'Withdraw To';
+            submitBtn.textContent = 'Proceed to Withdraw';
+            setWalletStrip(true);
+        } else {
+            titleEl.textContent = 'Payment';
+            subtitleEl.textContent = state.context || 'Complete your payment';
+            providerLabel.textContent = 'Payment Method';
+            submitBtn.textContent = 'Proceed to Pay';
+            setWalletStrip(true);
+        }
+    }
+
+    // ---------- VALIDATION / SUMMARY ----------
+    function validateAmount() {
+        warningBox.classList.remove('show');
+        warningText.textContent = '';
+        if (!state.amount || state.amount < MIN_AMOUNT) return;
+        if (state.type === 'withdraw' && state.amount > state.walletBalance) {
+            warningText.textContent =
+                `Insufficient wallet balance. Available: ${state.walletCurrency} ${state.walletBalance.toFixed(2)}`;
+            warningBox.classList.add('show');
+        }
+        if (state.type === 'payment' && state.provider === 'wallet'
+            && state.amount > state.walletBalance) {
+            warningText.textContent = 'Insufficient wallet balance for this payment.';
+            warningBox.classList.add('show');
+        }
+    }
+
+    function updateSummary() {
+        if (!state.amount || !state.provider) {
+            summaryBox.classList.remove('show');
+            summaryBox.innerHTML = '';
+            return;
+        }
+        const rows = [];
+        rows.push(rowHtml('Type', capitalize(state.type)));
+        rows.push(rowHtml('Amount', `${state.amount.toFixed(2)} ${state.fromCurrency}`));
+        if (state.fromCurrency !== state.toCurrency && convertedEl.innerText) {
+            rows.push(rowHtml('Converted', convertedEl.innerText));
+        }
+        rows.push(rowHtml('Provider', providerLabelFor(state.provider)));
+        if (state.context && state.type === 'payment') {
+            rows.push(rowHtml('For', escapeHtml(state.context)));
+        }
+        summaryBox.innerHTML = rows.join('');
+        summaryBox.classList.add('show');
+    }
+
+    function rowHtml(label, value) {
+        return `<div class="pay-summary-row"><span>${escapeHtml(label)}</span><strong>${value}</strong></div>`;
+    }
+
+    function providerLabelFor(v) {
+        return ({
+            airtel: 'Airtel Money',
+            mtn: 'MTN Mobile Money',
+            zamtel: 'Zamtel Money',
+            card: 'Debit / Credit Card',
+            wallet: 'ZBS Wallet',
+        }[v]) || v;
+    }
+
+    function capitalize(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+    function escapeHtml(str) {
+        return String(str).replace(/[&<>"']/g, c => ({
+            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+        }[c]));
+    }
+
+    // ---------- OPEN / CLOSE ----------
+    function open(opts) {
+        opts = opts || {};
+        resetModal();
+
+        state.type = opts.type || 'deposit';
+        state.context = opts.context || '';
+        state.onSuccess = typeof opts.onSuccess === 'function' ? opts.onSuccess : null;
+        state.allowWithdraw = opts.allowWithdraw !== false;
+
+        if (opts.amount) {
+            amountInput.value = opts.amount;
+            state.amount = parseFloat(opts.amount) || 0;
+        }
+
+        const wc = opts.currency || getWalletCurrency();
+        state.fromCurrency = wc;
+        state.toCurrency   = wc;
+        setDropdownValue('payFromDropdown', 'payFromDisplay', 'payFromCurrency', wc);
+        setDropdownValue('payToDropdown', 'payToDisplay', 'payToCurrency', wc);
+
+        if (opts.provider) {
+            state.provider = opts.provider;
+            setDropdownValue('payProviderDropdown', 'payProviderDisplay', 'paySelectedProvider', opts.provider);
+        }
+
+        const withdrawTab = typeTabs.querySelector('[data-pay-type="withdraw"]');
+        if (withdrawTab) withdrawTab.style.display = state.allowWithdraw ? '' : 'none';
+
+        if (state.context) {
+            contextText.textContent = state.context;
+            contextBox.hidden = false;
+        } else {
+            contextBox.hidden = true;
+        }
+
+        typeButtons.forEach(b => {
+            b.classList.toggle('active', b.getAttribute('data-pay-type') === state.type);
+        });
+
+        applyTypeUi();
+        convertCurrency();
+        updateSummary();
+        validateAmount();
+
+        overlay.hidden = false;
+        requestAnimationFrame(() => overlay.classList.add('show'));
+
+        setTimeout(() => { if (!amountInput.value) amountInput.focus(); }, 300);
+    }
+
+    function close() {
+        overlay.classList.remove('show');
+        setTimeout(() => { overlay.hidden = true; resetModal(); }, 250);
+    }
+
+    function resetModal() {
+        amountInput.value = '';
+        state.amount = 0;
+        state.provider = '';
+        providerHidden.value = '';
+        document.getElementById('payProviderDisplay').innerHTML =
+            '<span class="placeholder-text">-- Select a provider --</span>';
+        document.querySelectorAll('#payProviderOptions .pay-dropdown-item')
+               .forEach(i => i.classList.remove('selected'));
+        convertedEl.innerText = '';
+        rateEl.innerText = '';
+        warningBox.classList.remove('show');
+        summaryBox.classList.remove('show');
+        summaryBox.innerHTML = '';
+        successBox.classList.remove('show');
+        submitBtn.style.display = '';
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Proceed';
+        contextBox.hidden = true;
+        walletStrip.hidden = true;
+    }
+
+    function setDropdownValue(dropdownId, displayId, hiddenId, value) {
+        const display = document.getElementById(displayId);
+        const hidden  = document.getElementById(hiddenId);
+        if (hidden) hidden.value = value;
+
+        const listId = {
+            payFromDropdown: 'payFromOptions',
+            payToDropdown: 'payToOptions',
+            payProviderDropdown: 'payProviderOptions',
+        }[dropdownId];
+        if (!listId) return;
+
+        const list = document.getElementById(listId);
+        if (!list) return;
+
+        const item = list.querySelector(`[data-value="${value}"]`);
+        if (!item) return;
+
+        const text = item.querySelector('span') ? item.querySelector('span').innerText : value;
+        const logo = item.querySelector('.pay-logo-chip');
+
+        display.innerHTML = '';
+        if (logo) {
+            const clone = logo.cloneNode(true);
+            const img = clone.querySelector('img');
+            if (img) img.removeAttribute('onerror');
+            display.appendChild(clone);
+        }
+        const span = document.createElement('span');
+        span.innerText = text;
+        display.appendChild(span);
+
+        list.querySelectorAll('.pay-dropdown-item')
+            .forEach(i => i.classList.remove('selected'));
+        item.classList.add('selected');
+    }
+
+    // ---------- SUBMIT ----------
+    submitBtn.addEventListener('click', async () => {
+        if (!state.amount || state.amount < MIN_AMOUNT) {
+            warningText.textContent = `Please enter a valid amount (minimum ${MIN_AMOUNT}).`;
+            warningBox.classList.add('show');
+            amountInput.focus();
+            return;
+        }
+        if (!state.provider) {
+            warningText.textContent = 'Please select a payment provider.';
+            warningBox.classList.add('show');
+            return;
+        }
+        if (state.type === 'withdraw' && state.amount > state.walletBalance) {
+            warningText.textContent = 'Insufficient wallet balance.';
+            warningBox.classList.add('show');
+            return;
+        }
+        if (state.type === 'payment' && state.provider === 'wallet'
+            && state.amount > state.walletBalance) {
+            warningText.textContent = 'Insufficient wallet balance for this payment.';
+            warningBox.classList.add('show');
+            return;
+        }
+
+        submitBtn.disabled = true;
+        const originalLabel = submitBtn.textContent;
+        submitBtn.innerHTML = '<span class="pay-btn-spinner"></span>Processing…';
+
+        await new Promise(r => setTimeout(r, 1400));
+
+        let newBal = state.walletBalance;
+        if (state.type === 'deposit') {
+            newBal = state.walletBalance + state.amount;
+            updateWalletDisplay(newBal);
+        } else if (state.type === 'withdraw'
+                || (state.type === 'payment' && state.provider === 'wallet')) {
+            newBal = Math.max(0, state.walletBalance - state.amount);
+            updateWalletDisplay(newBal);
+        }
+
+        if (state.onSuccess) {
+            try {
+                state.onSuccess({
+                    type: state.type,
+                    amount: state.amount,
+                    currency: state.fromCurrency,
+                    provider: state.provider,
+                    context: state.context,
+                });
+            } catch (e) { console.error(e); }
+        }
+
+        showSuccess();
+        submitBtn.disabled = false;
+        submitBtn.textContent = originalLabel;
+    });
+
+    function showSuccess() {
+        submitBtn.style.display = 'none';
+        summaryBox.classList.remove('show');
+        warningBox.classList.remove('show');
+
+        successTitle.textContent = {
+            deposit: 'Deposit Successful',
+            withdraw: 'Withdrawal Initiated',
+            payment: 'Payment Successful',
+        }[state.type] || 'Transaction Complete';
+
+        successMsg.textContent = {
+            deposit: `${state.amount.toFixed(2)} ${state.fromCurrency} added to your wallet via ${providerLabelFor(state.provider)}.`,
+            withdraw: `${state.amount.toFixed(2)} ${state.fromCurrency} will be sent to ${providerLabelFor(state.provider)}.`,
+            payment: `Payment of ${state.amount.toFixed(2)} ${state.fromCurrency} processed via ${providerLabelFor(state.provider)}.`,
+        }[state.type] || '';
+
+        successBox.classList.add('show');
+
+        const newBal = getWalletBalance();
+        document.dispatchEvent(new CustomEvent('zbs:wallet-updated', {
+            detail: { balance: newBal, currency: state.walletCurrency }
+        }));
+        document.dispatchEvent(new CustomEvent('zbs:wallet-transaction', {
+            detail: {
+                type: state.type,
+                amount: state.amount,
+                currency: state.fromCurrency,
+                provider: state.provider,
+                context: state.context,
+                ts: Date.now(),
+            }
+        }));
+    }
+
+    successDone.addEventListener('click', () => {
+        close();
+        state.walletBalance = getWalletBalance();
+    });
+
+    // ---------- CLOSE HANDLERS ----------
+    closeBtn.addEventListener('click', close);
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !overlay.hidden) close();
+    });
+
+    // ---------- PUBLIC API ----------
+    window.ZBSPayment = {
+        open, close,
+        getWalletBalance, getWalletCurrency, updateWalletDisplay,
+    };
+
+    // Click delegate: data-action="openPaymentModal"
+    document.addEventListener('click', (e) => {
+        const trigger = e.target.closest('[data-action="openPaymentModal"]');
+        if (!trigger) return;
+        e.preventDefault();
+        open({
+            type: trigger.getAttribute('data-pay-type') || 'payment',
+            amount: parseFloat(trigger.getAttribute('data-amount')) || undefined,
+            currency: trigger.getAttribute('data-currency') || undefined,
+            provider: trigger.getAttribute('data-provider') || undefined,
+            context: trigger.getAttribute('data-context') || undefined,
+        });
+    });
+    // ---------- E. SIDEBAR WALLET CHIP ----------
+function syncSidebarWalletChip(balance, currency) {
+    const cur = document.getElementById('sidebarWalletChipCurrency');
+    const amt = document.getElementById('sidebarWalletChipAmount');
+    if (cur) cur.textContent = currency || 'ZMW';
+    if (amt) amt.textContent = Number(balance || 0).toFixed(2);
+}
+
+document.addEventListener('zbs:wallet-updated', (e) => {
+    const { balance, currency } = e.detail || {};
+    syncSidebarWalletChip(balance, currency);
+});
+
+// Initial hydrate on load
+document.addEventListener('DOMContentLoaded', () => {
+    const stored = parseFloat(localStorage.getItem('zbs_wallet_balance') || '0');
+    const curr   = localStorage.getItem('zbs_wallet_currency') || 'ZMW';
+    syncSidebarWalletChip(stored, curr);
+});
 })();

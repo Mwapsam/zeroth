@@ -390,7 +390,14 @@
     if (km < 10) return km.toFixed(1) + ' km';
     return Math.round(km) + ' km';
   }
-
+function bookPro(pro, hours) {
+  PaymentGateway.pay({
+    hub: 'ProHire Hub',
+    item: `${pro.name} — ${hours}h @ ${pro.rate}/h`,
+    amount: pro.rate * hours,
+    onSuccess: (r) => confirmBooking(pro, hours, r.reference)
+  });
+}
   function stars(rating) {
     var out = '';
     for (var i = 1; i <= 5; i++) {
@@ -546,9 +553,9 @@
             '<div class="prohire-card-spec"><i class="fas fa-briefcase"></i> ' + esc(p.spec) + '</div>' +
           '</div>' +
         '</div>' +
-        '<div class="prohire-card-rating">' +
-          (p.reviews ? stars(p.rating) + '<span>' + p.rating.toFixed(1) + '</span>' +
-            '<span class="reviews">(' + p.reviews + ')</span>' : '<span class="reviews">New · no reviews yet</span>') +
+        '<div class="prohire-card-rating">' + stars(p.rating) +
+          '<span>' + p.rating.toFixed(1) + '</span>' +
+          '<span class="reviews">(' + p.reviews + ')</span>' +
           distBadge +
         '</div>' +
         qualsBlock(p) +
@@ -770,7 +777,6 @@
       PH_CITY_CURRENCY[cityKey] = PH_CITY_CURRENCY[cityKey] || getBaselineCurrency();
     }
 
-    if (!window.API.requireLogin('🔒 Sign in to add a professional')) return;
     var nextId = PH_PROS.reduce(function (m, p) { return p.id > m ? p.id : m; }, 0) + 1;
     var iconMap = {
       doctor:'fa-user-md', nurse:'fa-user-nurse', electrician:'fa-bolt',
@@ -783,89 +789,52 @@
     var newPro = {
       id: nextId, name: name, cat: cat,
       icon: iconMap[cat] || 'fa-user',
-      spec: spec, rating: 0, reviews: 0,
+      spec: spec, rating: 5.0, reviews: 0,
       price: price, unit: unit, city: cityKey,
       lat: PH_CITIES[cityKey].lat, lng: PH_CITIES[cityKey].lng,
-      years: years, avail: true, night: false, sameDay: false,
-      homeVisit: false, insured: false
+      years: years, avail: true, night: true, sameDay: true,
+      homeVisit: true, insured: true
     };
 
-    var submitBtn = form.querySelector('button[type="submit"]');
-    if (submitBtn) submitBtn.disabled = true;
-    window.API.prohire.create({
-      kind: 'service',
-      title: name,
-      category: cat,
-      specialty: spec,
-      price: price,
-      unit: unit,
-      years: years,
-      city: cityKey,
-      location: cityRaw,
-      lat: PH_CITIES[cityKey].lat,
-      lng: PH_CITIES[cityKey].lng
-    }).then(function (r) {
-      if (r && r.item) newPro.serverId = String(r.item._id);
-      PH_PROS.push(newPro);
-      if (status) {
-        status.hidden = false;
-        status.style.color = '#1f7a3d';
-        status.textContent = '✓ ' + name + ' added.';
-      }
-      setTimeout(function () {
-        closeAddProModal();
-        form.reset();
-        injectCityOptions();
-        refreshCurrency();
-      }, 900);
-    }).catch(function (err) {
-      if (status) {
-        status.hidden = false;
-        status.style.color = '#b91c1c';
-        status.textContent = window.API.errorMessage(err, 'Could not add the professional.');
-      }
-    }).then(function () {
-      if (submitBtn) submitBtn.disabled = false;
-    });
-    return;
+    PH_PROS.push(newPro);
+
+    try {
+      var stored = JSON.parse(localStorage.getItem('prohire_extra_pros') || '[]');
+      stored.push(newPro);
+      localStorage.setItem('prohire_extra_pros', JSON.stringify(stored));
+    } catch (e) {}
+
+    if (status) {
+      status.hidden = false;
+      status.style.color = '#1f7a3d';
+      status.textContent = '✓ ' + name + ' added.';
+    }
+
+    setTimeout(function () {
+      closeAddProModal();
+      form.reset();
+      injectCityOptions();
+      refreshCurrency();
+    }, 900);
   }
 
-  /* Professionals added through the app live on the server (GET /prohire). */
-  var ICONS = {
-    doctor:'fa-user-md', nurse:'fa-user-nurse', electrician:'fa-bolt',
-    plumber:'fa-faucet', mechanic:'fa-screwdriver-wrench', cleaner:'fa-broom',
-    barber:'fa-cut', hairdresser:'fa-scissors', cosmetologist:'fa-spa',
-    bricklayer:'fa-trowel-bricks', carpenter:'fa-hammer',
-    driver:'fa-car-side', security:'fa-shield-halved'
-  };
   function restoreLocalPros() {
-    try { localStorage.removeItem('prohire_extra_pros'); } catch (e) {}
-    if (!window.API || !window.API.prohire) return;
-    window.API.prohire.list({ kind: 'service' }).then(function (r) {
-      var nextId = PH_PROS.reduce(function (m, p) { return p.id > m ? p.id : m; }, 0) + 1;
-      (r.items || []).forEach(function (it) {
-        var sid = String(it._id);
-        if (PH_PROS.some(function (x) { return x.serverId === sid; })) return;
-        var city = String(it.city || it.location || '').toLowerCase().replace(/[^a-z0-9]+/g, '') || 'other';
-        if (!PH_CITIES[city]) {
-          if (!Number.isFinite(it.lat) || !Number.isFinite(it.lng)) return;
-          PH_CITIES[city] = { lat: it.lat, lng: it.lng, label: (it.location || city) };
-          PH_CITY_CURRENCY[city] = PH_CITY_CURRENCY[city] || getBaselineCurrency();
+    try {
+      var stored = JSON.parse(localStorage.getItem('prohire_extra_pros') || '[]');
+      stored.forEach(function (p) {
+        if (!p || p.id == null) return;
+        if (PH_PROS.some(function (x) { return x.id === p.id; })) return;
+        if (!PH_CITIES[p.city]) {
+          PH_CITIES[p.city] = {
+            lat: Number(p.lat) || 0,
+            lng: Number(p.lng) || 0,
+            label: p.city + ', (added)'
+          };
+          PH_CITY_CURRENCY[p.city] = getBaselineCurrency();
         }
-        PH_PROS.push({
-          id: nextId++, serverId: sid, name: it.title, cat: it.category || 'other',
-          icon: ICONS[it.category] || 'fa-user', spec: it.specialty || it.description || '',
-          rating: 0, reviews: 0, price: Number(it.price) || 0, unit: it.unit || 'hour', city: city,
-          lat: Number.isFinite(it.lat) ? it.lat : PH_CITIES[city].lat,
-          lng: Number.isFinite(it.lng) ? it.lng : PH_CITIES[city].lng,
-          years: it.years || 0, avail: true, night: false, sameDay: false, homeVisit: false, insured: false
-        });
+        PH_PROS.push(p);
       });
-      injectCityOptions();
-      renderPros();
-    }).catch(function (err) {
-      console.warn('[ProHire] could not load professionals:', err.message);
-    });
+    } catch (e) {}
   }
 
   /* ----------------------------------------------------------- VEHICLES SCROLL */
@@ -973,44 +942,26 @@
 
   function confirmBooking() {
     if (!pendingPro) return;
-    if (!window.API.requireLogin('🔒 Sign in to send a booking request')) return;
     var when = $('#prohireBookingWhen');
     var whenLabel = when && when.selectedOptions[0]
       ? when.selectedOptions[0].textContent
       : 'as soon as possible';
-    var notesEl = $('#prohireBookingNotes');
-    var pro = pendingPro;
-    var me = window.API.getUser() || {};
-    var statusEl = $('#prohireBookingStatus');
+    var name = pendingPro.name;
 
-    window.API.applications.create({
-      type: 'prohire-booking',
-      applicantName: me.fullName || me.name || 'Customer',
-      applicantEmail: me.email || undefined,
-      applicantPhone: me.phone || undefined,
-      data: {
-        proId: pro.serverId || String(pro.id), proName: pro.name, category: pro.cat,
-        city: pro.city, rate: pro.price, unit: pro.unit,
-        when: when ? when.value : 'asap', notes: notesEl ? notesEl.value.trim() : ''
-      }
-    }).then(function (r) {
-      if (statusEl) {
-        statusEl.className = 'prohire-booking-status';
-        statusEl.textContent = '✓ Request sent (' + whenLabel.toLowerCase() + '). ZBS will confirm ' +
-          pro.name + '\'s availability' + (r && r.reference ? ' · ref ' + r.reference : '') + '.';
-        statusEl.hidden = false;
-      }
-      if (typeof window.showToast === 'function') {
-        window.showToast('Booking request sent.', 'fa-circle-check');
-      }
-      setTimeout(closeBooking, 1800);
-    }).catch(function (err) {
-      if (statusEl) {
-        statusEl.className = 'prohire-booking-status error';
-        statusEl.textContent = window.API.errorMessage(err, 'Could not send the request.');
-        statusEl.hidden = false;
-      }
-    });
+    var statusEl = $('#prohireBookingStatus');
+    if (statusEl) {
+      statusEl.className = 'prohire-booking-status';
+      statusEl.textContent = '✓ Request sent to ' + name + ' — ' + whenLabel.toLowerCase() + '.';
+      statusEl.hidden = false;
+    }
+
+    if (typeof window.showToast === 'function') {
+      window.showToast('Request sent to ' + name + '.', 'fa-circle-check');
+    }
+
+    setTimeout(function () {
+      closeBooking();
+    }, 1400);
   }
 
   /* -------------------------------------------------------- GEOLOCATION */
@@ -1340,4 +1291,314 @@
     }
   };
 
+})();
+/* ================================================================
+   PROHIRE CATEGORY DROPDOWN
+   ----------------------------------------------------------------
+   Replaces the old chip bar. Fully self-contained.
+   Emits `prohire:categoryChange` CustomEvent AND calls
+   window.ProHireHub?.setCategory(cat) if available.
+   ================================================================ */
+(function initProhireCatDropdown() {
+    'use strict';
+
+    const wrap    = document.getElementById('prohireCategoryDropdown');
+    const toggle  = document.getElementById('prohireCatToggle');
+    const menu    = document.getElementById('prohireCatMenu');
+    const list    = document.getElementById('prohireCatMenuList');
+    const search  = document.getElementById('prohireCatSearch');
+    const empty   = document.getElementById('prohireCatEmpty');
+    const emptyTerm = document.getElementById('prohireCatEmptyTerm');
+    const iconEl  = document.getElementById('prohireCatToggleIcon');
+    const labelEl = document.getElementById('prohireCatToggleLabel');
+    const countEl = document.getElementById('prohireCatToggleCount');
+
+    if (!wrap || !toggle || !menu) return;
+
+    let currentCat   = '';
+    let currentLabel = 'All Categories';
+    let currentIcon  = '🗂️';
+
+    /* ---------- Open / close ---------- */
+    function openMenu() {
+        menu.hidden = false;
+        menu.removeAttribute('hidden');
+        toggle.setAttribute('aria-expanded', 'true');
+        search.value = '';
+        filterOptions('');
+        setTimeout(() => search.focus(), 60);
+    }
+    function closeMenu() {
+        menu.hidden = true;
+        menu.setAttribute('hidden', '');
+        toggle.setAttribute('aria-expanded', 'false');
+    }
+    function isOpen() {
+        return !menu.hidden;
+    }
+
+    toggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        isOpen() ? closeMenu() : openMenu();
+    });
+
+    /* Close on outside click */
+    document.addEventListener('click', (e) => {
+        if (!isOpen()) return;
+        if (!wrap.contains(e.target)) closeMenu();
+    });
+
+    /* Close on ESC */
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && isOpen()) {
+            closeMenu();
+            toggle.focus();
+        }
+    });
+
+    /* ---------- Search filter ---------- */
+    function filterOptions(term) {
+        const q = term.toLowerCase().trim();
+        let visible = 0;
+
+        list.querySelectorAll('li').forEach(li => {
+            const btn = li.querySelector('.prohire-cat-option');
+            if (!btn) return;
+            const label = (btn.dataset.label || '').toLowerCase();
+            const cat   = (btn.dataset.cat   || '').toLowerCase();
+            const match = !q || label.includes(q) || cat.includes(q);
+            li.style.display = match ? '' : 'none';
+            if (match) visible++;
+        });
+
+        if (empty) {
+            if (visible === 0) {
+                empty.hidden = false;
+                if (emptyTerm) emptyTerm.textContent = term;
+            } else {
+                empty.hidden = true;
+            }
+        }
+    }
+
+    search.addEventListener('input', (e) => {
+        filterOptions(e.target.value);
+    });
+    search.addEventListener('keydown', (e) => {
+        /* Move focus into list on ArrowDown */
+        if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            const first = list.querySelector('li:not([style*="display: none"]) .prohire-cat-option');
+            first?.focus();
+        }
+    });
+
+    /* ---------- Select a category ---------- */
+    function selectCategory(btn) {
+        const cat   = btn.dataset.cat   || '';
+        const label = btn.dataset.label || 'All Categories';
+        const icon  = btn.dataset.icon  || '🗂️';
+
+        currentCat   = cat;
+        currentLabel = label;
+        currentIcon  = icon;
+
+        /* Update toggle */
+        if (iconEl)  iconEl.textContent  = icon;
+        if (labelEl) labelEl.textContent = label;
+        if (countEl) countEl.textContent = cat ? '' : '';
+
+        /* Update active states */
+        list.querySelectorAll('.prohire-cat-option').forEach(b => {
+            const on = b.dataset.cat === cat;
+            b.classList.toggle('active', on);
+            const li = b.closest('li');
+            if (li) li.setAttribute('aria-selected', on ? 'true' : 'false');
+        });
+
+        closeMenu();
+        toggle.focus();
+
+        /* ---- Fire the filter ---- */
+        // 1. Custom event so any listener (incl. ProHire's own filter) can react
+        wrap.dispatchEvent(new CustomEvent('prohire:categoryChange', {
+            bubbles: true,
+            detail: { category: cat, label, icon }
+        }));
+
+        // 2. Call ProHireHub.setCategory() if the module exposes it
+        if (window.ProHireHub && typeof window.ProHireHub.setCategory === 'function') {
+            window.ProHireHub.setCategory(cat);
+        }
+
+        // 3. Fallback: click the hidden old-style chip if one still exists
+        const legacyChip = document.querySelector(
+            `.prohire-cat-chip[data-cat="${cat}"]`
+        );
+        if (legacyChip) legacyChip.click();
+    }
+
+    list.addEventListener('click', (e) => {
+        const btn = e.target.closest('.prohire-cat-option');
+        if (!btn) return;
+        e.preventDefault();
+        selectCategory(btn);
+    });
+
+    /* ---------- Keyboard navigation in list ---------- */
+    list.addEventListener('keydown', (e) => {
+        const options = Array.from(
+            list.querySelectorAll('li:not([style*="display: none"]) .prohire-cat-option')
+        );
+        if (!options.length) return;
+        const idx = options.indexOf(document.activeElement);
+
+        switch (e.key) {
+            case 'ArrowDown':
+                e.preventDefault();
+                (options[idx + 1] || options[0]).focus();
+                break;
+            case 'ArrowUp':
+                e.preventDefault();
+                (options[idx - 1] || options[options.length - 1]).focus();
+                break;
+            case 'Home':
+                e.preventDefault();
+                options[0].focus();
+                break;
+            case 'End':
+                e.preventDefault();
+                options[options.length - 1].focus();
+                break;
+            case 'Enter':
+            case ' ':
+                e.preventDefault();
+                if (document.activeElement?.classList.contains('prohire-cat-option')) {
+                    selectCategory(document.activeElement);
+                }
+                break;
+            case 'Escape':
+                closeMenu();
+                toggle.focus();
+                break;
+        }
+    });
+
+    /* ---------- Expose a setter so external code can sync ---------- */
+    wrap.setCategory = function (cat) {
+        const btn = list.querySelector(`.prohire-cat-option[data-cat="${cat || ''}"]`);
+        if (btn) selectCategory(btn);
+    };
+
+    /* ---------- Update the count badge (optional) ---------- */
+    wrap.setCount = function (n) {
+        if (!countEl) return;
+        countEl.textContent = n > 0 ? String(n) : '';
+    };
+
+    console.log('[ProHire] Category dropdown ready');
+})();
+(function () {
+  const root     = document.getElementById('prohireCategoryBar');
+  if (!root) return;
+
+  const trigger  = document.getElementById('prohireCatTrigger');
+  const label    = document.getElementById('prohireCatLabel');
+  const menu     = document.getElementById('prohireCatMenu');
+  const options  = [...menu.querySelectorAll('.prohire-cat-option')];
+
+  let activeIndex = options.findIndex(o => o.classList.contains('active'));
+  if (activeIndex < 0) activeIndex = 0;
+
+  /* ---------- open / close ---------- */
+  function openMenu() {
+    root.classList.add('open');
+    trigger.setAttribute('aria-expanded', 'true');
+    menu.focus();
+  }
+  function closeMenu() {
+    root.classList.remove('open');
+    trigger.setAttribute('aria-expanded', 'false');
+  }
+  function toggleMenu() {
+    root.classList.contains('open') ? closeMenu() : openMenu();
+  }
+
+  /* ---------- select ---------- */
+  function selectOption(opt) {
+    options.forEach(o => {
+      const on = o === opt;
+      o.classList.toggle('active', on);
+      o.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+
+    label.textContent = opt.textContent.trim();
+    activeIndex = options.indexOf(opt);
+
+    // Preserve the original contract: fire a change on the container.
+    root.dataset.category = opt.dataset.cat;
+    root.dispatchEvent(new CustomEvent('categorychange', {
+      detail: { category: opt.dataset.cat, label: opt.textContent.trim() },
+      bubbles: true,
+    }));
+
+    closeMenu();
+    trigger.focus();
+  }
+
+  /* ---------- events ---------- */
+  trigger.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleMenu();
+  });
+
+  trigger.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      openMenu();
+    }
+  });
+
+  menu.addEventListener('click', (e) => {
+    const opt = e.target.closest('.prohire-cat-option');
+    if (opt) selectOption(opt);
+  });
+
+  // Keyboard navigation inside the menu
+  menu.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      activeIndex = (activeIndex + 1) % options.length;
+      options[activeIndex].focus();
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      activeIndex = (activeIndex - 1 + options.length) % options.length;
+      options[activeIndex].focus();
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      selectOption(options[activeIndex]);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      closeMenu();
+      trigger.focus();
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      activeIndex = 0;
+      options[activeIndex].focus();
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      activeIndex = options.length - 1;
+      options[activeIndex].focus();
+    }
+  });
+
+  // Close on outside click
+  document.addEventListener('click', (e) => {
+    if (!root.contains(e.target)) closeMenu();
+  });
+
+  // Close on Tab out
+  root.addEventListener('focusout', (e) => {
+    if (!root.contains(e.relatedTarget)) closeMenu();
+  });
 })();

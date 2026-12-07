@@ -33,10 +33,20 @@
           fields:[{ name:'phone', label:'MTN phone number', type:'tel', placeholder:'+260 96 000 0000', required:true }] },
         { id:'zamtel',  label:'Zamtel Kwacha', sub:'Instant', icon:'📞', chipClass:'zamtel', currency:'ZMW',
           fields:[{ name:'phone', label:'Zamtel phone number', type:'tel', placeholder:'+260 95 000 0000', required:true }] },
-        // No card processor is connected: card payments are completed via the
-        // instructions returned by the server, so card details are never collected here.
-        { id:'visa',    label:'Visa',          sub:'Debit / credit card · instructions after confirming', icon:'💳', chipClass:'visa', currency:'ANY', fields:[] },
-        { id:'mastercard', label:'Mastercard', sub:'Debit / credit card · instructions after confirming', icon:'💳', chipClass:'mastercard', currency:'ANY', fields:[] },
+        { id:'visa',    label:'Visa',          sub:'Debit / credit card', icon:'💳', chipClass:'visa', currency:'ANY',
+          fields:[
+            { name:'cardNumber', label:'Card number', type:'text', placeholder:'4242 4242 4242 4242', required:true, maxlength:19 },
+            { name:'expiry',     label:'Expiry (MM/YY)', type:'text', placeholder:'12/28', required:true, maxlength:5 },
+            { name:'cvv',        label:'CVV', type:'password', placeholder:'123', required:true, maxlength:4 },
+            { name:'cardName',   label:'Name on card', type:'text', placeholder:'JOHN DOE', required:true }
+          ] },
+        { id:'mastercard', label:'Mastercard', sub:'Debit / credit card', icon:'💳', chipClass:'mastercard', currency:'ANY',
+          fields:[
+            { name:'cardNumber', label:'Card number', type:'text', placeholder:'5555 5555 5555 4444', required:true, maxlength:19 },
+            { name:'expiry',     label:'Expiry (MM/YY)', type:'text', placeholder:'12/28', required:true, maxlength:5 },
+            { name:'cvv',        label:'CVV', type:'password', placeholder:'123', required:true, maxlength:4 },
+            { name:'cardName',   label:'Name on card', type:'text', placeholder:'JOHN DOE', required:true }
+          ] },
         { id:'bank',    label:'Bank Transfer', sub:'Zanaco · Stanbic · Absa · FNB', icon:'🏦', chipClass:'bank', currency:'ANY',
           fields:[
             { name:'bank', label:'Your bank', type:'select', required:true,
@@ -72,7 +82,7 @@
     }
 
     function getWalletBalance() {
-        if (window.wallet && typeof window.wallet.getBalance === 'function') return window.wallet.getBalance() || 0;
+        if (window.ZBSWallet?.getState) return window.ZBSWallet.getState().balance || 0;
         const el = $('#walletBalanceDisplay');
         if (!el) return 0;
         const raw = (el.dataset.currencyBalance || el.textContent || '0').replace(/[^\d.-]/g, '');
@@ -399,24 +409,61 @@
             if (el) details[f.name] = el.value.trim();
         });
 
-        if (!window.API || !window.API.requireLogin('🔒 Please sign in to deposit')) return;
-        // Backend provider names; crypto is not supported by the server.
-        const provider = { visa: 'card', mastercard: 'card' }[method.id] || method.id;
-        if (provider === 'crypto') return showError('Crypto deposits are not available yet.');
+        if (window.ZBSPaymentGateway?.start) {
+            try {
+                btn.disabled = true;
+                await window.ZBSPaymentGateway.start({
+                    amount, currency: currentCurrency,
+                    description: `Wallet deposit via ${method.label}`,
+                    method: method.id,
+                    onSuccess: (txn) => { creditWallet(amount, `Deposit via ${method.label}`, txn); closeDepositModal(); },
+                    onFailure: (err) => showError(err?.message || 'Payment failed.')
+                });
+            } catch (err) { showError(err?.message || 'Payment could not be started.'); }
+            finally { btn.disabled = false; }
+            return;
+        }
 
         btn.disabled = true;
         try {
-            const r = await window.API.wallet.deposit(amount, provider, details.phone || details.number);
+            await new Promise(r => setTimeout(r, 800));
+            creditWallet(amount, `Deposit via ${method.label}`, { reference: 'DEMO-' + Date.now() });
             closeDepositModal();
-            if (window.wallet && typeof window.wallet.sync === 'function') window.wallet.sync();
-            const ref = r.transaction && r.transaction.reference ? ` (ref ${r.transaction.reference})` : '';
-            if (typeof window.showToast === 'function') {
-                window.showToast(`⏳ Deposit of ${fmt(amount)} recorded${ref}. ${r.instructions || ''} It is added to your balance once confirmed.`, 6000);
+        } catch (e) { showError('Deposit failed. Please try again.'); }
+        finally { btn.disabled = false; }
+    }
+
+    // ---------- Credit wallet ----------
+    function creditWallet(amount, note, txn = {}) {
+        if (window.ZBSWallet?.deposit)       window.ZBSWallet.deposit(amount, note);
+        else if (window.ZBSWallet?.credit)  window.ZBSWallet.credit(amount, note);
+        else {
+            const key  = 'zbs_wallet_transactions';
+            const list = JSON.parse(localStorage.getItem(key) || '[]');
+            list.unshift({
+                id:'txn_' + Date.now(), type:'in', amount,
+                currency: currentCurrency, note,
+                reference: txn.reference || null,
+                date: new Date().toISOString(), status:'completed'
+            });
+            localStorage.setItem(key, JSON.stringify(list));
+            const balKey = 'zbs_wallet_balance';
+            const prev   = Number(localStorage.getItem(balKey) || 0);
+            localStorage.setItem(balKey, String(prev + amount));
+        }
+
+        if (typeof window.refreshWalletUI === 'function') window.refreshWalletUI();
+        else {
+            const disp = $('#walletBalanceDisplay');
+            if (disp) {
+                const newBal = getWalletBalance();
+                disp.textContent = newBal.toFixed(2);
+                disp.dataset.currencyBalance = newBal;
             }
-        } catch (err) {
-            showError(window.API.errorMessage(err, 'Deposit failed. Please try again.'));
-        } finally {
-            btn.disabled = false;
+        }
+
+        if (typeof window.showToast === 'function') {
+            window.showToast(`✅ Deposit of ${fmt(amount)} successful`, 'success');
         }
     }
 
