@@ -2195,3 +2195,66 @@
     .agri-permit-letterhead { background: #fff; border-bottom: 2px solid #000; }
     .agri-permit-table th { background: #f0f0f0; color: #000; border-bottom: 2px solid #000; }
 }
+/* ============================================================
+   Post / Admin modal — guaranteed scrollable
+   ============================================================ */
+
+/* Outer backdrop: allow the whole thing to scroll on tiny screens
+   (belt-and-braces — the inner container is what really scrolls). */
+#agriPostModal {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    overflow-y: auto;          /* was likely `hidden` */
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+/* The dialog itself: cap height and let it be a column flex container. */
+#agriPostModal .agriculture-item-container {
+    display: flex;
+    flex-direction: column;
+    width: min(720px, 100%);
+    max-height: calc(100dvh - 32px);   /* dvh handles mobile chrome bars */
+    overflow: hidden;                  /* clip header/footer rounding only */
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.35);
+}
+
+/* Header & footer stay fixed at top/bottom. */
+#agriPostModal .agriculture-item-header,
+#agriPostModal .agriculture-item-actions {
+    flex: 0 0 auto;
+}
+
+/* THE IMPORTANT ONE: the body scrolls, and needs min-height: 0
+   so it can shrink inside the flex column. */
+#agriPostModal .agriculture-item-body,
+#agriPostModal form.agriculture-item-body,
+#agriPostModal #agriPostForm {
+    flex: 1 1 auto;
+    min-height: 0;               /* ← without this, flex child won't shrink */
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding-right: 6px;          /* breathing room for the scrollbar */
+}
+
+/* Hide the scrollbar chrome on the body but keep scrolling. */
+#agriPostModal .agriculture-item-body::-webkit-scrollbar { width: 8px; }
+#agriPostModal .agriculture-item-body::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}
+
+/* Prevent iOS Safari from zooming when focusing an input
+   (font-size must be ≥16px on form fields). */
+#agriPostModal input,
+#agriPostModal select,
+#agriPostModal textarea {
+    font-size: 16px;
+}

@@ -576,3 +576,1123 @@ body:has(.hub-open) {
     animation: none !important;
   }
 }
+/* ==========================================================================
+   ZEROTH BUSINESS SOLUTIONS — HUBS RESPONSIVE EXTENSION
+   File: css/hubs-responsive-extension.css
+   Scope: All hub modals + shared modal chrome on tablet & mobile.
+   Load order: LAST (already positioned in <head>).
+   --------------------------------------------------------------------------
+   BREAKPOINTS
+     Tablet  : max-width: 1024px
+     Mobile  : max-width: 640px
+     Small   : max-width: 380px
+   ========================================================================== */
+
+/* ==========================================================================
+   0. SHARED MODAL / HUB FOUNDATION
+   Every hub modal (entertainment, education, advert, etc.) shares a
+   fullscreen-ish overlay + inner container. Normalise both breakpoints.
+   ========================================================================== */
+
+@media (max-width: 1024px) {
+
+  /* ---- 0.1 Overlay layer: kill inner scrolling, let panel scroll ---- */
+  .entertainment-modal,
+  .education-modal,
+  .advert-hub-modal,
+  .ai-chatbot-modal,
+  .search-overlay,
+  .partner-modal-overlay,
+  .login-modal,
+  .advert-detail-modal {
+    padding: 12px;
+    align-items: stretch;
+  }
+
+  /* ---- 0.2 Containers: full width, flex column, capped height ---- */
+  .ent-container,
+  .edu-container,
+  .advert-hub-container,
+  .partner-modal,
+  .advert-detail-container,
+  .search-container {
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(100dvh - 24px);
+    height: auto;
+    margin: 0;
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;          /* panel body scrolls, not the shell */
+  }
+
+  /* ---- 0.3 Internal scroll region ---- */
+  .ent-content,
+  .edu-content,
+  .advert-hub-content,
+  .partner-modal-body,
+  .advert-detail-body {
+    flex: 1 1 auto;
+    min-height: 0;             /* critical for flex scroll */
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+
+  /* ---- 0.4 Sticky headers inside hub panels ---- */
+  .ent-header,
+  .edu-header,
+  .advert-hub-header,
+  .partner-modal-header {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    flex: 0 0 auto;
+  }
+
+  /* ---- 0.5 Sticky footers inside hub panels ---- */
+  .ent-footer,
+  .advert-hub-footer,
+  .partner-modal-actions,
+  .ent-addtv-actions,
+  .partner-form-actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    flex: 0 0 auto;
+  }
+
+  /* ---- 0.6 Touch targets: enforce 44px minimum where possible ---- */
+  .ent-tab,
+  .edu-tab,
+  .advert-hub-tab,
+  .ent-upload-btn,
+  .edu-tool-btn,
+  .edu-tutor-btn,
+  .advert-hub-price-btn,
+  .partner-apply-btn,
+  .partner-details-btn,
+  .auth-btn,
+  .search-submit-btn,
+  .ent-tv-add-btn {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  /* ---- 0.7 Tabs: allow horizontal swipe instead of wrapping ---- */
+  .ent-tabs,
+  .edu-tabs,
+  .advert-hub-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+  }
+  .ent-tabs::-webkit-scrollbar,
+  .edu-tabs::-webkit-scrollbar,
+  .advert-hub-tabs::-webkit-scrollbar { display: none; }
+
+  .ent-tab,
+  .edu-tab,
+  .advert-hub-tab {
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+    white-space: nowrap;
+  }
+
+  /* ---- 0.8 Toolbars: stack toolbars that sit beside search boxes ---- */
+  .ent-actions,
+  .edu-actions,
+  .advert-hub-actions,
+  .ent-sports-toolbar,
+  .ent-tv-toolbar,
+  .edu-library-filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .ent-search-box,
+  .edu-search-box,
+  .advert-hub-search-box {
+    flex: 1 1 100%;           /* search drops to its own full row */
+    order: -1;
+  }
+
+  /* ---- 0.9 Search inputs: full width, comfortable height ---- */
+  .ent-search-box input,
+  .edu-search-box input,
+  .advert-hub-search-box input,
+  .ent-sports-search input,
+  .ent-tv-search input {
+    width: 100%;
+    min-height: 42px;
+    font-size: 16px;          /* prevents iOS zoom-on-focus */
+  }
+
+  /* ---- 0.10 Grids: fluid columns via auto-fit ---- */
+  .ent-grid,
+  .edu-grid,
+  .advert-hub-grid,
+  .advert-hub-pricing-grid,
+  .ent-sports-grid,
+  .ent-tv-grid,
+  .partners-grid-mobile {
+    display: grid;
+    gap: 12px;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+
+  /* ---- 0.11 Forms inside hubs: 2-col rows collapse to 1 ---- */
+  .partner-form-row,
+  .bp-form .partner-form-row,
+  .form-row,
+  .share-form-row,
+  .edu-upload-row--two,
+  .advert-hub-form-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  /* ---- 0.12 Inputs/selects/textareas: full width, no zoom ---- */
+  .partner-modal input,
+  .partner-modal select,
+  .partner-modal textarea,
+  .ent-container input,
+  .ent-container select,
+  .ent-container textarea,
+  .edu-container input,
+  .edu-container select,
+  .edu-container textarea,
+  .advert-hub-container input,
+  .advert-hub-container select,
+  .advert-hub-container textarea,
+  #authForm input,
+  #authForm select {
+    width: 100%;
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  /* ---- 0.13 Close buttons: bigger, always visible ---- */
+  .window-close-btn,
+  .close-modal,
+  .close-search,
+  .partner-modal-close,
+  .advert-detail-close {
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 1.4rem;
+    line-height: 1;
+  }
+
+  /* ---- 0.14 Modal close button stays fixed to container corner ---- */
+  .advert-detail-close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 10;
+    background: rgba(0,0,0,.55);
+    color: #fff;
+    border-radius: 50%;
+  }
+}
+
+/* ==========================================================================
+   1. ENTERTAINMENT HUB
+   ========================================================================== */
+
+@media (max-width: 1024px) {
+  .ent-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .ent-header-title { font-size: 1rem; }
+  .ent-badge { font-size: .65rem; }
+
+  .ent-tab {
+    padding: 10px 14px;
+    font-size: .85rem;
+  }
+
+  .ent-upload-btn { flex: 1 1 auto; justify-content: center; }
+
+  .ent-grid {
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+  .ent-sports-grid {
+    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  }
+  .ent-tv-grid {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+
+  /* Add-TV modal becomes a bottom sheet feel */
+  .ent-addtv-container {
+    width: 100%;
+    max-width: 560px;
+    max-height: calc(100dvh - 24px);
+  }
+  .ent-addtv-actions { flex-wrap: wrap; }
+  .ent-addtv-actions button { flex: 1 1 140px; }
+  .ent-emoji-picker { max-height: 140px; overflow-y: auto; }
+}
+
+@media (max-width: 640px) {
+  .ent-container { border-radius: 12px; }
+
+  /* Tabs: full-width pills, horizontal scroll */
+  .ent-tabs {
+    padding: 6px 8px;
+    gap: 6px;
+    border-radius: 10px;
+  }
+  .ent-tab {
+    padding: 9px 12px;
+    font-size: .8rem;
+    border-radius: 999px;
+  }
+  .ent-tab-count { font-size: .65rem; padding: 1px 5px; }
+
+  /* Action row: upload + upload-admin + search */
+  .ent-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .ent-actions .ent-upload-btn { width: 100%; }
+
+  /* Single-column media cards */
+  .ent-grid,
+  .ent-sports-grid,
+  .ent-tv-grid {
+    grid-template-columns: 1fr;
+  }
+
+  /* Footer note wraps nicely */
+  .ent-footer-note { font-size: .75rem; line-height: 1.4; }
+
+  /* Add-TV bottom sheet */
+  .ent-addtv-container {
+    max-width: 100%;
+    border-radius: 14px 14px 0 0;
+    align-self: flex-end;
+    max-height: 92dvh;
+  }
+  .ent-addtv-body { padding: 14px; }
+  .ent-addtv-actions {
+    flex-direction: column-reverse;
+    padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+  }
+  .ent-addtv-actions button { width: 100%; }
+}
+
+@media (max-width: 380px) {
+  .ent-grid { gap: 10px; }
+  .ent-tab { font-size: .72rem; padding: 8px 10px; }
+}
+
+/* ==========================================================================
+   2. EDUCATION HUB
+   ========================================================================== */
+
+@media (max-width: 1024px) {
+  .edu-tab {
+    padding: 10px 12px;
+    font-size: .85rem;
+    gap: 6px;
+  }
+  .edu-tab span { display: inline; }
+
+  .edu-actions {
+    gap: 8px;
+  }
+  .edu-tutor-btn,
+  .edu-tool-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    font-size: .85rem;
+    padding: 10px 12px;
+  }
+
+  .edu-grid {
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  }
+
+  /* Library filters: wrap into two rows */
+  .edu-library-filter {
+    padding: 8px;
+    border-radius: 10px;
+  }
+  .edu-lib-filter {
+    flex: 1 1 calc(50% - 8px);
+    justify-content: center;
+    min-height: 40px;
+  }
+
+  /* Upload form grid: cover + fields side-by-side becomes stacked */
+  .edu-upload-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .edu-cover-picker { max-width: 220px; }
+  .edu-upload-fields-col { width: 100%; }
+  .edu-upload-form { padding: 14px; }
+}
+
+@media (max-width: 640px) {
+  .edu-container { border-radius: 12px; }
+
+  .edu-tabs {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .edu-tab {
+    padding: 9px 11px;
+    font-size: .78rem;
+    border-radius: 999px;
+    flex: 0 0 auto;
+  }
+  /* Hide the icon label text on tiny screens if needed */
+  .edu-tab i { font-size: .9rem; }
+
+  .edu-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .edu-tutor-btn,
+  .edu-tool-btn {
+    width: 100%;
+    font-size: .82rem;
+  }
+
+  .edu-grid { grid-template-columns: 1fr; }
+
+  .edu-library-filter {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .edu-lib-filter,
+  .edu-tool-btn--pdf,
+  .edu-tool-btn--download {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Upload form: fully stacked, cover centered */
+  .edu-upload-form { padding: 12px; border-radius: 12px; }
+  .edu-upload-form-head { gap: 8px; }
+  .edu-upload-form-head h4 { font-size: .95rem; }
+  .edu-cover-picker {
+    max-width: 100%;
+    margin: 0 auto;
+  }
+  .edu-cover-placeholder,
+  .edu-cover-preview { min-height: 160px; }
+  .edu-upload-row--two { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 380px) {
+  .edu-tab span:not(.edu-tab-count) { display: none; } /* icon-only tabs */
+  .edu-tab { padding: 9px 10px; }
+  .edu-tab i { font-size: 1rem; }
+}
+
+/* ==========================================================================
+   3. ADVERT HUB
+   ========================================================================== */
+
+@media (max-width: 1024px) {
+  .advert-hub-banner {
+    flex-direction: row;
+    gap: 12px;
+    padding: 14px;
+  }
+  .advert-hub-banner h3 { font-size: 1rem; }
+  .advert-hub-banner p { font-size: .82rem; }
+
+  .advert-hub-tab {
+    padding: 10px 14px;
+    font-size: .85rem;
+  }
+
+  .advert-hub-actions {
+    flex-wrap: wrap;
+  }
+  .advert-hub-select {
+    flex: 1 1 45%;
+    min-height: 42px;
+  }
+
+  .advert-hub-pricing-grid {
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  }
+
+  .advert-hub-stats-row {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+  }
+
+  .advert-hub-grid {
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  }
+
+  /* Ad image uploader: full-width drop zone */
+  .adv-image-upload { min-height: 160px; }
+}
+
+@media (max-width: 640px) {
+  .advert-hub-container { border-radius: 12px; }
+
+  .advert-hub-banner {
+    flex-direction: column;
+    text-align: center;
+    padding: 12px;
+  }
+  .advert-hub-banner-icon { font-size: 1.8rem; }
+  .advert-hub-banner h3 { font-size: .95rem; }
+
+  .advert-hub-tabs {
+    padding: 6px 8px;
+    gap: 6px;
+  }
+  .advert-hub-tab {
+    padding: 9px 12px;
+    font-size: .78rem;
+    border-radius: 999px;
+  }
+  .advert-hub-tab i { font-size: .85rem; }
+
+  .advert-hub-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .advert-hub-select { width: 100%; }
+
+  .advert-hub-pricing-grid { grid-template-columns: 1fr; }
+  .advert-hub-price-card { padding: 16px; }
+
+  .advert-hub-stats-row { grid-template-columns: repeat(2, 1fr); }
+  .advert-hub-stat-card { padding: 12px; }
+  .advert-hub-stat-card strong { font-size: 1.3rem; }
+
+  .advert-hub-grid { grid-template-columns: 1fr; }
+
+  /* Post-ad form */
+  .advert-hub-form-actions {
+    flex-direction: column-reverse;
+    gap: 10px;
+  }
+  .advert-hub-form-actions .advert-hub-btn { width: 100%; }
+
+  .adv-image-upload { min-height: 140px; border-radius: 10px; }
+  .adv-image-upload-placeholder span { font-size: .82rem; }
+  .adv-image-url-fallback { font-size: .8rem; }
+
+  .advert-hub-footer-note { font-size: .72rem; line-height: 1.4; }
+}
+
+@media (max-width: 380px) {
+  .advert-hub-tab span:not(.advert-hub-tab-count) { display: none; }
+  .advert-hub-tab { padding: 9px 10px; }
+  .advert-hub-badge { display: none; }
+}
+
+/* ==========================================================================
+   4. PARTNER MODALS (detail, application, become-partner)
+   ========================================================================== */
+
+@media (max-width: 1024px) {
+  .partner-modal {
+    width: 100%;
+    max-width: 640px;
+    max-height: calc(100dvh - 24px);
+  }
+  .partner-modal-header {
+    gap: 12px;
+    padding: 14px 16px;
+  }
+  .partner-modal-avatar { width: 52px; height: 52px; }
+  .partner-modal-title { font-size: 1.05rem; }
+
+  .partner-modal-actions {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .partner-modal-actions button { flex: 1 1 140px; }
+
+  .bp-section-title { font-size: .85rem; }
+}
+
+@media (max-width: 640px) {
+  .partner-modal {
+    max-width: 100%;
+    border-radius: 14px 14px 0 0;
+    align-self: flex-end;
+    max-height: 92dvh;
+  }
+  .partner-modal-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+
+  .partner-modal-header {
+    padding: 12px 14px;
+    position: relative;
+    padding-right: 56px; /* room for close btn */
+  }
+  .partner-modal-close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+  }
+
+  .partner-modal-body {
+    padding: 14px;
+  }
+  .partner-modal-title { font-size: .98rem; }
+  .partner-modal-desc { font-size: .85rem; line-height: 1.5; }
+
+  .partner-modal-meta {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    font-size: .8rem;
+  }
+
+  .partner-modal-actions {
+    flex-direction: column-reverse;
+    padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+  }
+  .partner-modal-actions button { width: 100%; }
+
+  /* Application & Become-Partner forms */
+  .partner-apply-form,
+  .bp-form { padding: 12px; }
+  .partner-apply-form h4,
+  .bp-section-title { font-size: .9rem; }
+
+  .bp-terms { font-size: .8rem; align-items: flex-start; gap: 8px; }
+  .bp-terms input { margin-top: 3px; }
+
+  .partner-form-actions {
+    flex-direction: column-reverse;
+    gap: 8px;
+  }
+  .partner-form-actions button { width: 100%; }
+}
+
+@media (max-width: 380px) {
+  .partner-modal-meta { grid-template-columns: 1fr; }
+}
+
+/* ==========================================================================
+   5. AI CHATBOT (modal) + LAUNCHER
+   ========================================================================== */
+
+@media (max-width: 1024px) {
+  .ai-chatbot-modal {
+    width: calc(100% - 24px);
+    max-width: 480px;
+    max-height: 80dvh;
+    right: 12px;
+    bottom: 12px;
+  }
+  .ai-suggestions {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 8px;
+    scrollbar-width: none;
+  }
+  .ai-suggestions::-webkit-scrollbar { display: none; }
+  .ai-suggestions .suggestion {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Launcher becomes bottom-right fixed, slightly smaller */
+  .ai-chatbot-container {
+    right: 14px;
+    bottom: 14px;
+    z-index: 9000;
+  }
+  .ai-chatbot-btn {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+  }
+  .ai-chatbot-btn .ai-badge,
+  .ai-chatbot-btn .drag-handle,
+  .ai-drag-label { display: none; }   /* drag is not useful on touch */
+
+  /* Modal becomes a near-fullscreen sheet */
+  .ai-chatbot-modal {
+    position: fixed;
+    inset: auto 0 0 0;
+    right: 0;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: 90dvh;
+    border-radius: 16px 16px 0 0;
+    transform: translateY(0);
+  }
+  .chat-messages { padding: 12px; }
+  .chat-input {
+    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  }
+  .chat-input input { font-size: 16px; } /* prevent zoom */
+  .send-btn { min-width: 44px; min-height: 44px; }
+
+  .chat-title { font-size: .9rem; }
+  .chat-status { font-size: .7rem; }
+}
+
+/* ==========================================================================
+   6. LOGIN / AUTH MODAL
+   ========================================================================== */
+
+@media (max-width: 640px) {
+  .login-modal { padding: 0; align-items: flex-end; }
+  .modal-content {
+    width: 100%;
+    max-width: 100%;
+    border-radius: 16px 16px 0 0;
+    max-height: 94dvh;
+    overflow-y: auto;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+    -webkit-overflow-scrolling: touch;
+  }
+  .auth-mode-tabs { gap: 6px; }
+  .auth-mode-tab { flex: 1; min-height: 44px; font-size: .9rem; }
+
+  .auth-identifier-wrap { flex-direction: row; }
+  .auth-identifier-prefix { font-size: .85rem; padding: 0 8px; }
+
+  .auth-row-between { flex-wrap: wrap; gap: 10px; }
+  .auth-toggle-btn { font-size: .82rem; }
+
+  .auth-btn { width: 100%; min-height: 48px; font-size: 1rem; }
+  .auth-demo-hint { font-size: .72rem; text-align: center; }
+}
+
+/* ==========================================================================
+   7. SEARCH OVERLAY
+   ========================================================================== */
+
+@media (max-width: 640px) {
+  .search-overlay { padding: 0; align-items: flex-start; }
+  .search-container {
+    width: 100%;
+    max-width: 100%;
+    min-height: 100dvh;
+    border-radius: 0;
+    max-height: 100dvh;
+  }
+  .search-input-wrapper {
+    flex-wrap: wrap;
+    padding: 10px;
+    gap: 8px;
+  }
+  .search-input-wrapper input {
+    flex: 1 1 100%;
+    font-size: 16px;
+    min-height: 44px;
+  }
+  .search-actions {
+    flex: 1 1 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .search-actions button { min-width: 44px; min-height: 44px; }
+  .search-submit-btn .submit-label { display: none; }
+  .search-shortcut { display: none; } /* no keyboard on mobile */
+}
+
+/* ==========================================================================
+   8. ADVERT DETAIL MODAL
+   ========================================================================== */
+
+@media (max-width: 640px) {
+  .advert-detail-modal { padding: 0; align-items: flex-end; }
+  .advert-detail-container {
+    width: 100%;
+    max-width: 100%;
+    max-height: 92dvh;
+    border-radius: 16px 16px 0 0;
+    flex-direction: column;
+    overflow-y: auto;
+  }
+  .advert-detail-media {
+    width: 100%;
+    min-height: 180px;
+    max-height: 220px;
+    overflow: hidden;
+  }
+  .advert-detail-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .advert-detail-body {
+    padding: 16px;
+    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+  .advert-detail-title { font-size: 1.15rem; }
+  .advert-detail-text { font-size: .88rem; line-height: 1.55; }
+  .advert-detail-actions {
+    flex-direction: column-reverse;
+    gap: 8px;
+  }
+  .advert-detail-actions > * { width: 100%; justify-content: center; }
+}
+
+/* ==========================================================================
+   9. HEADER, SIDEBAR & FLOATING NAV ADAPTATION
+   (Header/adverts/nav styles live in header-nav-adverts.css, but we add
+    safe overrides for hub interaction on small screens.)
+   ========================================================================== */
+
+@media (max-width: 1024px) {
+  /* Header advert rail: hide on tablet to keep header clean */
+  .adverts-banner--inline { display: none; }
+
+  .floating-header-inner {
+    gap: 8px;
+    padding: 0 12px;
+  }
+
+  .floating-user-info {
+    gap: 6px;
+  }
+  .floating-user-info .rental-header-btn span,
+  .floating-user-info .advertise-header-btn span { display: none; }
+  .floating-user-info button { min-width: 44px; min-height: 44px; }
+}
+
+@media (max-width: 640px) {
+  .brand-name .company-tagline { display: none; }
+  .brand-name .company-name { font-size: .85rem; }
+  .logo-img img { width: 32px; height: 32px; }
+
+  /* Login button -> compact */
+  .login-btn { padding: 8px 12px; font-size: .85rem; }
+
+  /* Wallet pill: shrink */
+  .balance span:first-of-type { display: none; }
+  #walletBalance { font-size: .82rem; }
+  .balance { padding: 8px 10px; min-height: 44px; }
+}
+
+/* ==========================================================================
+   10. GLOBAL TOUCH / SAFETY
+   ========================================================================== */
+
+@media (max-width: 1024px) {
+  /* Prevent double-tap zoom on action buttons */
+  button, a, [role="button"] {
+    touch-action: manipulation;
+  }
+
+  /* Tables inside hubs: allow horizontal scroll */
+  .ent-container table,
+  .edu-container table,
+  .advert-hub-container table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Long words / URLs break instead of overflowing */
+  .partner-modal-desc,
+  .advert-detail-text,
+  .edu-upload-form,
+  .advert-hub-banner-text,
+  .chat-messages {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  /* Modals: remove body scroll lock issue on iOS */
+  body.modal-open { overflow: hidden; }
+}
+
+@media (max-width: 640px) {
+  /* Safe-area padding for notched devices on sticky footers */
+  .ent-footer,
+  .advert-hub-footer,
+  .partner-modal-actions,
+  .chat-input,
+  .search-input-wrapper,
+  .modal-content {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+
+  /* Respect reduced-motion for marquees/animations inside hubs */
+  @media (prefers-reduced-motion: reduce) {
+    .adverts-track,
+    .brokerage-arrow,
+    .star-ring,
+    .ai-badge { animation: none !important; }
+  }
+}
+
+/* ==========================================================================
+   11. LANDSCAPE PHONES (short heights)
+   ========================================================================== */
+
+@media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
+  .ent-container,
+  .edu-container,
+  .advert-hub-container,
+  .partner-modal,
+  .ai-chatbot-modal {
+    max-height: calc(100dvh - 16px);
+    border-radius: 12px;
+  }
+  .ent-tabs, .edu-tabs, .advert-hub-tabs {
+    padding: 4px 6px;
+  }
+  .ent-tab, .edu-tab, .advert-hub-tab {
+    padding: 7px 10px;
+    font-size: .72rem;
+  }
+  .ent-header, .edu-header, .advert-hub-header {
+    padding: 8px 12px;
+  }
+}
+/* ══════════════════════════════════════════════════════════════════
+   21. TRUSTEES & MANAGEMENT — CONSISTENT IMAGE ALIGNMENT
+   Every headshot is square, equally sized, centered, and its caption
+   is bottom-aligned so grid rows stay tidy on phones & tablets.
+   ══════════════════════════════════════════════════════════════════ */
+.trustees-grid,
+.management-grid {
+  align-items: stretch;
+}
+
+.trustee-card,
+.management-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  height: 100%;
+}
+
+/* Square, cropped-from-the-top headshot — consistent across all cards */
+.trustee-card .management-img,
+.management-card .management-img {
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  max-width: 140px;
+  height: auto;
+  object-fit: cover;
+  object-position: center top;   /* keeps faces in frame */
+  border-radius: 50%;
+  display: block;
+  margin: 0 auto 10px;
+  background: #f3f5f7;           /* fills letterbox if source is transparent */
+}
+
+/* Caption block always sits flush below the photo */
+.trustee-info,
+.management-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  text-align: center;
+  gap: 2px;
+}
+
+.trustee-info h4,
+.management-info h4 {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.25;
+  word-break: break-word;
+  hyphens: auto;
+}
+
+.trustee-role,
+.management-role {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+@media (max-width: 768px) {
+  .trustee-card .management-img,
+  .management-card .management-img { max-width: 110px; }
+}
+@media (max-width: 480px) {
+  .trustee-card .management-img,
+  .management-card .management-img { max-width: 96px; }
+  .trustee-info h4,
+  .management-info h4 { font-size: 13px; }
+  .trustee-role,
+  .management-role { font-size: 11px; }
+}
+
+/* ══════════════════════════════════════════════════════════════════
+   22. PARTNER CARD MODALS — FULL SCROLL ON SMALL SCREENS
+   Fixes the partner detail / registration dialogs so the ENTIRE
+   services list (and the apply form) is reachable on any device.
+   Layout: pinned header → scrollable body → pinned actions.
+   ══════════════════════════════════════════════════════════════════ */
+@media (max-width: 1024px) {
+
+  /* The overlay itself must NOT scroll — the modal does that internally */
+  #partnerModalOverlay,
+  #becomePartnerModalOverlay {
+    padding: 8px;
+    overflow: hidden !important;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Modal = flex column, capped to the visual viewport */
+  #partnerModal,
+  #becomePartnerModal {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: calc(100dvh - 16px) !important;
+    margin: 0 auto !important;
+    overflow: hidden !important;
+    border-radius: var(--zbs-radius, 16px);
+  }
+
+  /* Close button floats above everything, independent of scroll */
+  #partnerModal .partner-modal-close,
+  #becomePartnerModal .partner-modal-close {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 40;
+    min-width: 40px;
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Header pinned by flexbox — never scrolls away */
+  #partnerModal .partner-modal-header,
+  #becomePartnerModal .partner-modal-header {
+    flex: 0 0 auto;
+    position: relative;
+    z-index: 20;
+    border-top-left-radius: inherit;
+    border-top-right-radius: inherit;
+  }
+
+  /* Body = the scrollable area (services list, description, meta) */
+  #partnerModal .partner-modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding-bottom: 12px;
+  }
+
+  /* Primary action row pinned at bottom */
+  #partnerModalActions {
+    flex: 0 0 auto;
+    padding-top: 8px;
+  }
+
+  /* Apply form (shown after tapping "Apply Now") gets the scroll area */
+  #partnerApplyForm {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding-bottom: 12px;
+  }
+
+  /* Registration form scrolls identically */
+  #becomePartnerForm {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding-bottom: 12px;
+  }
+
+  /* Footer of the registration modal */
+  #bpFooterActions {
+    flex: 0 0 auto;
+    padding-top: 8px;
+  }
+
+  /* Partner tiles in the mobile grid stay square & centred */
+  .partners-grid-mobile .partner-slot,
+  .partners-grid-mobile [data-slot] {
+    width: 100%;
+    min-height: 90px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .partners-grid-mobile .partner-slot-inner {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    padding: 8px;
+  }
+  .partners-grid-mobile .partner-logo-img {
+    max-width: 80%;
+    max-height: 60px;
+    object-fit: contain;
+  }
+  .partners-grid-mobile .slot-code { font-size: 11px; }
+}
+
+/* Phones: full-bleed sheet */
+@media (max-width: 480px) {
+  #partnerModalOverlay,
+  #becomePartnerModalOverlay { padding: 0 !important; }
+
+  #partnerModal,
+  #becomePartnerModal {
+    max-height: 100dvh !important;
+    min-height: 100dvh;
+    border-radius: 0 !important;
+  }
+  #partnerModal .partner-modal-header,
+  #becomePartnerModal .partner-modal-header { border-radius: 0 !important; }
+}
+
+/* Landscape on short screens: use the full height */
+@media (max-height: 500px) and (orientation: landscape) {
+  #partnerModal,
+  #becomePartnerModal {
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+  }
+}

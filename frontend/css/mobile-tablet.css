@@ -344,9 +344,14 @@ select,
    4. PARTNERS SECTION
    --------------------------------------------------------------- */
 @media (max-width: 1024px) {
-  /* The radial 30-slot star cannot work on narrow screens → mobile grid */
-  .partners-star-container {
+  /* The radial 30-slot star cannot work on narrow screens → mobile grid.
+     Also force pointer-events off, in case any other rule tries to
+     re-enable visibility. */
+  .partners-star-container,
+  #partnerSlotsContainer {
     display: none !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
   }
 
   .partners-grid-mobile {
@@ -354,6 +359,101 @@ select,
     grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
     gap: 12px;
     padding: 16px;
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  /* -------------------------------------------------------------
+     MOBILE PARTNER CELL — hard reset of inherited desktop rules
+     The desktop `.partner-slot` class uses absolute positioning for
+     the radial star. Without these overrides, every cloned mobile
+     cell collapses to 0×0 and is untappable.
+     ------------------------------------------------------------- */
+  .partner-slot-mobile {
+    position: relative !important;
+    inset: auto !important;
+    top: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    left: auto !important;
+    transform: none !important;
+    width: 100% !important;
+    height: auto !important;
+    min-width: 78px;
+    min-height: 78px;
+    aspect-ratio: 1 / 1;
+    margin: 0 !important;
+    padding: 6px;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, .06);
+    border: 1px solid rgba(0, 0, 0, .06);
+    overflow: visible;
+    cursor: pointer;
+    z-index: 1;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    transition: transform .12s ease, box-shadow .12s ease, background .12s ease;
+  }
+
+  .partner-slot-mobile .partner-slot-inner {
+    position: relative !important;
+    inset: auto !important;
+    transform: none !important;
+    width: 100% !important;
+    height: 100% !important;
+    margin: 0 !important;
+    padding: 4px;
+    display: flex !important;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    box-sizing: border-box;
+    pointer-events: none; /* let taps hit the cell, not the inner */
+  }
+
+  .partner-slot-mobile .partner-logo-img {
+    position: static !important;
+    width: 44px !important;
+    height: 44px !important;
+    max-width: 100%;
+    object-fit: contain;
+    border-radius: 8px;
+    pointer-events: none;
+  }
+
+  .partner-slot-mobile .slot-code {
+    position: static !important;
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.15;
+    color: #1f2937;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+    pointer-events: none;
+  }
+
+  .partner-slot-mobile:active {
+    transform: scale(.96) !important;
+    background: #f3f4f6;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, .08);
+  }
+
+  .partner-slot-mobile:focus-visible {
+    outline: 2px solid #1f7a3d;
+    outline-offset: 2px;
   }
 
   .partners-header {
@@ -380,6 +480,23 @@ select,
   .partners-grid-mobile {
     grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
     gap: 9px;
+    padding: 12px;
+  }
+
+  .partner-slot-mobile {
+    min-width: 64px;
+    min-height: 64px;
+    padding: 4px;
+    border-radius: 12px;
+  }
+
+  .partner-slot-mobile .partner-logo-img {
+    width: 38px !important;
+    height: 38px !important;
+  }
+
+  .partner-slot-mobile .slot-code {
+    font-size: 10px;
   }
 }
 
