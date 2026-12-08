@@ -451,15 +451,7 @@
 
         toast(`💱 Currency set to ${state.currency}`);
     }
-function payLoanFee(loan) {
-  PaymentGateway.pay({
-    hub: 'Financial Hub',
-    item: `Loan application fee — ${loan.id}`,
-    amount: loan.processingFee,
-    currency: 'ZMW',
-    onSuccess: (r) => submitLoanApplication(loan, r.reference)
-  });
-}
+
     /* ==========================================================
        OPEN / CLOSE MAIN MODAL
        ========================================================== */
@@ -873,32 +865,41 @@ function payLoanFee(loan) {
             submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Submitting…';
         }
 
-        let serverOk = false;
-        if (window.API && window.API.applications) {
-            try {
-                await window.API.applications.create(payload);
-                serverOk = true;
-            } catch (err) {
-                console.warn('[FinancialHub] server submit failed, saving locally:', err.message);
+        const restore = () => {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalLabel || '<i class="fas fa-paper-plane"></i> Submit application';
             }
-        }
+        };
+        if (!window.API.requireLogin('🔒 Please sign in to apply for a loan')) { restore(); return; }
 
+        // The interest rate is set by the lender on the server.
+        let saved;
         try {
-            const key = 'zbs_fin_applications';
-            const existing = JSON.parse(localStorage.getItem(key) || '[]');
-            existing.unshift({ ...payload, _serverSynced: serverOk, _id: 'app_' + Date.now().toString(36) });
-            localStorage.setItem(key, JSON.stringify(existing));
-        } catch (_) {}
-
-        toast(serverOk
-            ? '✅ Loan application submitted. We will contact you soon.'
-            : '✅ Loan application saved. We will sync it once connectivity returns.'
-        );
-
-        if (submitBtn) {
-            submitBtn.disabled = false;
-            submitBtn.innerHTML = originalLabel || '<i class="fas fa-paper-plane"></i> Submit application';
+            saved = await window.API.finance.applyLoan({
+                amount: payload.amountApplied || payload.amount,
+                termMonths: Math.min(120, Math.max(1, Math.round(payload.termYears * 12))),
+                purpose: payload.loanType,
+                applicant: {
+                    loanType: payload.loanType, currency: payload.currency,
+                    surname: payload.surname, firstName: payload.firstName, otherNames: payload.otherNames,
+                    idNumber: payload.idNumber, nationality: payload.nationality, phone: payload.phone,
+                    address: payload.address, employer: payload.employer,
+                    bankName: payload.bankName, bankBranch: payload.bankBranch
+                }
+            });
+        } catch (err) {
+            toast('❌ ' + window.API.errorMessage(err, 'Could not submit the loan application.'));
+            restore();
+            return;
         }
+        try { localStorage.removeItem('zbs_fin_applications'); } catch (_) {}
+
+        const a = saved && saved.application;
+        toast(a && a.monthlyPayment
+            ? `✅ Loan application submitted. Estimated repayment ${getCurrencySymbol()}${a.monthlyPayment} / month at ${a.interestRate}% — we will contact you.`
+            : '✅ Loan application submitted. We will contact you soon.');
+        restore();
 
         setTimeout(() => {
             close();

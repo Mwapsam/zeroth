@@ -9,9 +9,12 @@
   if (window.__mySharesBooted) return;
   window.__mySharesBooted = true;
 
-  /* ---- Storage keys ---- */
-  var HOLD_KEY = 'zbs_share_holdings';
-  var APP_KEY  = 'zbs_share_applications';
+  /* ---- Data comes from /api/shares (holdings + applications) ---- */
+  try {
+    localStorage.removeItem('zbs_share_holdings');
+    localStorage.removeItem('zbs_share_applications');
+  } catch (e) { /* old local-only store */ }
+  var state = { hold: {}, apps: [], loaded: false, error: '' };
 
   /* ---- Company catalogue ---- */
   var COMPANIES = {
@@ -29,15 +32,54 @@
       minimumFractionDigits: 2, maximumFractionDigits: 2
     });
   }
-  function readJSON(key, fallback) {
-    try {
-      var v = JSON.parse(localStorage.getItem(key));
-      return (v === null || v === undefined) ? fallback : v;
-    } catch (e) { return fallback; }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
   }
-  function getHold() { return readJSON(HOLD_KEY, {}); }
-  function setHold(h) { localStorage.setItem(HOLD_KEY, JSON.stringify(h)); }
-  function getApps() { return readJSON(APP_KEY, []); }
+  function getHold() { return state.hold; }
+  function getApps() { return state.apps; }
+
+  /** Load holdings, applications and current prices from the API. */
+  function load() {
+    if (!window.API || !window.API.Auth.isLoggedIn()) {
+      state = { hold: {}, apps: [], loaded: true, error: '' };
+      paint();
+      return Promise.resolve();
+    }
+    return Promise.all([
+      window.API.shares.myHoldings(),
+      window.API.shares.myApplications(),
+      window.API.request('/shares/companies', { auth: false }).catch(function () { return { items: [] }; })
+    ]).then(function (res) {
+      (res[2].items || []).forEach(function (c) {
+        if (COMPANIES[c.name]) COMPANIES[c.name].price = Number(c.price) || COMPANIES[c.name].price;
+      });
+      var apps = (res[1].items || []).map(function (a) {
+        return {
+          company: a.company, qty: a.quantity, amount: a.totalAmount,
+          date: String(a.createdAt || '').slice(0, 10),
+          status: a.status ? a.status.charAt(0).toUpperCase() + a.status.slice(1) : 'Pending',
+          raw: a
+        };
+      });
+      var hold = {};
+      (res[0].items || []).forEach(function (h) {
+        hold[h.company] = {
+          qty: Number(h.shares) || 0,
+          avgPrice: Number(h.averagePrice) || 0,
+          // Completed applications are the purchases behind a holding.
+          txns: apps.filter(function (a) { return a.company === h.company && a.raw.status === 'completed'; })
+            .map(function (a) { return { date: a.date, type: 'Buy', qty: a.qty, amount: a.amount }; })
+        };
+      });
+      state = { hold: hold, apps: apps, loaded: true, error: '' };
+      paint();
+    }).catch(function (err) {
+      state.error = window.API.errorMessage(err, 'Could not load your shares.');
+      paint();
+    });
+  }
 
   /* ----------------------------------------------------------------
      RENDER: HOLDINGS
@@ -73,7 +115,12 @@
     if (!entries.length) {
       list.innerHTML = '';
       list.hidden = true;
-      if (empty) empty.hidden = false;
+      if (empty) {
+        empty.hidden = false;
+        var msg = empty.querySelector('p');
+        if (msg && !window.API.Auth.isLoggedIn()) msg.textContent = 'Sign in to see your shareholdings.';
+        else if (msg && state.error) msg.textContent = state.error;
+      }
       return;
     }
     list.hidden = false;
@@ -85,10 +132,10 @@
       var v     = h.qty * meta.price;
       var g     = v - h.qty * h.avgPrice;
       var pct   = h.avgPrice ? ((meta.price - h.avgPrice) / h.avgPrice) * 100 : 0;
-      return '<button type="button" class="my-shares-row" data-company="' + k + '" data-action="openShareDetail">' +
-        '<div class="my-shares-row-symbol">' + meta.symbol + '</div>' +
+      return '<button type="button" class="my-shares-row" data-company="' + esc(k) + '" data-action="openShareDetail">' +
+        '<div class="my-shares-row-symbol">' + esc(meta.symbol) + '</div>' +
         '<div class="my-shares-row-main">' +
-          '<span class="my-shares-row-name">' + k + '</span>' +
+          '<span class="my-shares-row-name">' + esc(k) + '</span>' +
           '<span class="my-shares-row-sub">' + h.qty + ' shares · avg ' + money(h.avgPrice) + '</span>' +
         '</div>' +
         '<div class="my-shares-row-value">' +
@@ -125,13 +172,13 @@
       var st = (a.status || 'Pending').toLowerCase();
       return '<div class="my-shares-app-card">' +
         '<div class="my-shares-app-head">' +
-          '<strong>' + a.company + '</strong>' +
-          '<span class="my-shares-app-status status-' + st + '">' + (a.status || 'Pending') + '</span>' +
+          '<strong>' + esc(a.company) + '</strong>' +
+          '<span class="my-shares-app-status status-' + esc(st) + '">' + esc(a.status || 'Pending') + '</span>' +
         '</div>' +
         '<div class="my-shares-app-meta">' +
           '<span>' + a.qty + ' shares</span>' +
           '<span>' + money(a.amount) + '</span>' +
-          '<span>' + (a.date || '') + '</span>' +
+          '<span>' + esc(a.date || '') + '</span>' +
         '</div>' +
       '</div>';
     }).join('');
@@ -181,6 +228,7 @@
   function openModal() {
     renderHoldings();
     renderApps();
+    load();
     var m = $('mySharesModal');
     if (m) {
       m.hidden = false;
@@ -242,26 +290,10 @@
   window.MyShares = {
     open:  openModal,
     close: closeModal,
-    addShares: function (company, qty, price) {
-      var hold = getHold();
-      var h = hold[company] || { qty: 0, avgPrice: 0, txns: [] };
-      var total = h.qty * h.avgPrice + qty * price;
-      h.qty += qty;
-      h.avgPrice = h.qty ? total / h.qty : 0;
-      h.txns.push({ date: new Date().toISOString().slice(0, 10), type: 'Buy', qty: qty, amount: qty * price });
-      hold[company] = h;
-      setHold(hold);
-      renderHoldings();
-    },
-    addApplication: function (app) {
-      var apps = getApps();
-      apps.unshift({
-        company: app.company, qty: app.qty, amount: app.amount,
-        date: new Date().toISOString().slice(0, 10), status: 'Pending'
-      });
-      localStorage.setItem(APP_KEY, JSON.stringify(apps));
-      renderApps();
-    }
+    /** Holdings change only through admin-approved applications: just reload. */
+    refresh: load,
+    addShares: function () { return load(); },
+    addApplication: function () { return load(); }
   };
 
   /* ----------------------------------------------------------------
@@ -332,6 +364,8 @@
 
   function paint() { renderHoldings(); renderApps(); }
   function boot()  { wireKeyboard(); paint(); }
+  window.addEventListener('zbs:login', load);
+  window.addEventListener('zbs:logout', load);
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot);
@@ -340,16 +374,3 @@
   }
   window.addEventListener('load', boot);
 })();
-document.getElementById('ZBS-StocksForm')?.addEventListener('submit', (e) => {
-  e.preventDefault();
-  const amount = parseFloat(document.getElementById('shareAmount').value.replace(/[^\d.]/g, ''));
-  const company = document.getElementById('shareCompany').value;
-  const qty = document.getElementById('shareQuantity').value;
-
-  PaymentGateway.pay({
-    hub: 'ZBS-Stocks',
-    item: `${qty} shares — ${company}`,
-    amount,
-    onSuccess: (r) => submitShareApplication(r.reference)
-  });
-});

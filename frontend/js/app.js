@@ -262,16 +262,7 @@ function seedETFData() {
     );
 }
 
-function seedBetData() {
-    AppState.bets.active = [
-        { id: 'bet_' + Date.now().toString(36), type: 'pvp', event: 'Zambia vs Kenya', eventIcon: '⚽', pick: 'Zambia Win', amount: 100, status: 'pending', createdAt: Date.now() - 3600000 }
-    ];
-    AppState.bets.history = [
-        { id: 'bet_hist_1', type: 'company', event: 'Arsenal vs Chelsea', eventIcon: '⚽', pick: 'Arsenal Win', amount: 150, odds: 2.10, payout: 315, status: 'won', createdAt: Date.now() - 86400000 }
-    ];
-    AppState.bets.totalWon = 315;
-}
-
+function seedBetData() { /* bets are loaded from the API (loadMyBets) */ }
 function seedEntertainment() {
     if (AppState.entertainment.cartoons.length === 0) {
         AppState.entertainment.cartoons = [
@@ -1001,8 +992,8 @@ function openSearch() {
         newVoiceBtn.addEventListener('click', (e) => {
             e.preventDefault();
             // Call your existing voice search function if it exists
-            if (typeof startVoiceSearch === 'function') {
-                startVoiceSearch();
+            if (typeof window.startVoiceSearch === 'function') {
+                window.startVoiceSearch();
             } else {
                 showToast('🎤 Voice search activated...');
             }
@@ -1017,10 +1008,10 @@ function openSearch() {
         newCameraBtn.addEventListener('click', (e) => {
             e.preventDefault();
             // Call your existing camera search function if it exists
-            if (typeof startCameraSearch === 'function') {
-                startCameraSearch();
-            } else if (typeof openCameraSearch === 'function') {
-                openCameraSearch();
+            if (typeof window.startCameraSearch === 'function') {
+                window.startCameraSearch();
+            } else if (typeof window.openCameraSearch === 'function') {
+                window.openCameraSearch();
             } else {
                 showToast('📷 Camera search activated...');
             }
@@ -1162,10 +1153,8 @@ function showAuthMsg(el, msg, type) {
     el.className = (el.id === 'authError' ? 'error-msg' : 'success-msg') + ' ' + type;
 }
 
-function logout() {
-    if (window.API?.Auth?.logout) {
-        try { window.API.Auth.logout(); } catch (e) {}
-    }
+async function logout() {
+    try { await window.API?.Auth?.logout(); } catch (e) {}
     AppState.user   = null;
     AppState.wallet.balance = 0;
     try {
@@ -1375,8 +1364,8 @@ async function handleShareApplication(e) {
         showStatus(statusEl, 'Please accept the terms and declaration.', 'error');
         return;
     }
+    if (!window.API.requireLogin('🔒 Please sign in to apply for shares')) return;
     const payload = {
-        type: 'share',
         fullName: $('#shareFullName')?.value.trim(),
         gender: $('#shareGender')?.value,
         dob: $('#shareDob')?.value,
@@ -1391,16 +1380,13 @@ async function handleShareApplication(e) {
         paymentMethod: $('#sharePaymentMethod')?.value,
         submittedAt: new Date().toISOString()
     };
-    if (window.API) {
-        try {
-            await window.API.applications.create(payload);
-            showStatus(statusEl, '✅ Application submitted successfully! We will contact you soon.', 'success');
-        } catch (err) {
-            showStatus(statusEl, '❌ ' + (err.message || 'Submission failed.'), 'error');
-            return;
-        }
-    } else {
-        showStatus(statusEl, '✅ Application submitted successfully! We will contact you soon.', 'success');
+    try {
+        const r = await window.API.shares.apply(payload);
+        const total = r.application && r.application.totalAmount;
+        showStatus(statusEl, `✅ Application submitted${total ? ' (total ' + money(total) + ')' : ''}. It is charged to your wallet only when approved.`, 'success');
+    } catch (err) {
+        showStatus(statusEl, '❌ ' + window.API.errorMessage(err, 'Submission failed.'), 'error');
+        return;
     }
     setTimeout(() => {
         form.reset();
@@ -1584,20 +1570,8 @@ function renderEntertainment() {
 }
 
 function openUploadModal(isAdmin = false) {
-    const modal = $('#entUploadModal');
-    if (!modal) return;
-    const adminGroup = $('#adminKeyGroup');
-    if (adminGroup) {
-        if (isAdmin) adminGroup.removeAttribute('hidden');
-        else adminGroup.setAttribute('hidden', '');
-    }
-    const icon = $('#uploadIcon');
-    const title = $('#uploadTitle');
-    if (icon) icon.className = isAdmin ? 'fas fa-lock' : 'fas fa-cloud-upload-alt';
-    if (title) title.textContent = isAdmin ? 'Admin Upload' : 'Upload Content';
-    modal.hidden = false;
-    modal.removeAttribute('hidden');
-    requestAnimationFrame(() => modal.classList.add('active'));
+    // Single upload implementation lives in js/entertainment-upload.js.
+    if (window.ZBSUpload) window.ZBSUpload.open(isAdmin ? 'admin' : 'user');
 }
 function closeUploadModal() {
     const modal = $('#entUploadModal');
@@ -1607,75 +1581,9 @@ function closeUploadModal() {
 }
 
 async function handleUpload(e) {
-    e.preventDefault();
-    const statusEl = $('#uploadStatus');
-    const type = $('#uploadType')?.value;
-    const title = $('#uploadTitleInput')?.value.trim();
-    const file = $('#uploadFile')?.files[0];
-    if (!statusEl) return;
-    if (!title) {
-        statusEl.textContent = '❌ Please enter a title.';
-        statusEl.className = 'upload-status error';
-        statusEl.hidden = false;
-        return;
-    }
-    if (!file) {
-        statusEl.textContent = '❌ Please select a file.';
-        statusEl.className = 'upload-status error';
-        statusEl.hidden = false;
-        return;
-    }
-    if (!$('#uploadRights')?.checked) {
-        statusEl.textContent = '❌ You must confirm you have rights to this content.';
-        statusEl.className = 'upload-status error';
-        statusEl.hidden = false;
-        return;
-    }
-    const progress = $('#uploadProgress');
-    const bar = $('#uploadProgressBar');
-    const text = $('#uploadProgressText');
-    if (progress) progress.removeAttribute('hidden');
-    let pct = 0;
-    const interval = setInterval(async () => {
-        pct += 10;
-        if (bar) bar.style.width = pct + '%';
-        if (text) text.textContent = pct + '%';
-        if (pct >= 100) {
-            clearInterval(interval);
-            const newItem = {
-                id: 'ent_' + Date.now().toString(36),
-                title, artist: $('#uploadArtist')?.value.trim() || 'Unknown',
-                description: $('#uploadDescription')?.value.trim() || '',
-                type, source: 'user', duration: '—'
-            };
-            if (window.API) {
-                try {
-                    const saved = await window.API.upload('/entertainment', file, {
-                        title: newItem.title, artist: newItem.artist,
-                        description: newItem.description, type
-                    });
-                    if (saved && (saved.id || saved._id)) newItem.id = saved.id || saved._id;
-                } catch (err) {
-                    console.warn('[Entertainment] server upload failed, saving locally:', err.message);
-                }
-            }
-            AppState.entertainment[type].push(newItem);
-            saveToStorage(STORAGE_KEYS.entertainment, AppState.entertainment);
-            renderEntertainment();
-            statusEl.textContent = '✅ Upload successful!';
-            statusEl.className = 'upload-status success';
-            statusEl.hidden = false;
-            setTimeout(() => {
-                closeUploadModal();
-                $('#uploadForm')?.reset();
-                if (progress) progress.setAttribute('hidden', '');
-                if (bar) bar.style.width = '0%';
-                statusEl.hidden = true;
-            }, 1500);
-        }
-    }, 150);
+    // Handled by js/entertainment-upload.js (real upload with progress).
+    if (e) e.preventDefault();
 }
-
 /* ================================================================
    EDUCATION HUB
    ================================================================ */
@@ -1981,14 +1889,12 @@ async function handleInstitutionApp(e) {
         program3: $('#afProgram3')?.value.trim(),
         submittedAt: new Date().toISOString()
     };
-    if (window.API) {
-        try { await window.API.applications.create(payload); }
-        catch (err) {
-            statusEl.textContent = '❌ ' + (err.message || 'Submission failed.');
-            statusEl.className = 'app-form-status error';
-            statusEl.hidden = false;
-            return;
-        }
+    try { await window.API.applications.create(payload); }
+    catch (err) {
+        statusEl.textContent = '❌ ' + window.API.errorMessage(err, 'Submission failed.');
+        statusEl.className = 'app-form-status error';
+        statusEl.hidden = false;
+        return;
     }
     statusEl.textContent = '✅ Application submitted successfully!';
     statusEl.className = 'app-form-status success';
@@ -2027,8 +1933,14 @@ async function handleTutorRequest(e) {
             return;
         }
     }
+    const contact = $('#tutorContact')?.value.trim() || '';
+    const me = window.API.getUser() || {};
+    const isEmail = contact.includes('@');
     const payload = {
         type: 'tutor',
+        applicantName: $('#tutorName')?.value.trim(),
+        applicantEmail: isEmail ? contact : (me.email || undefined),
+        applicantPhone: isEmail ? (me.phone || undefined) : contact,
         subject: $('#tutorSubject')?.value,
         level: $('#tutorLevel')?.value,
         mode: $('#tutorMode')?.value,
@@ -2038,14 +1950,12 @@ async function handleTutorRequest(e) {
         notes: $('#tutorNotes')?.value.trim(),
         submittedAt: new Date().toISOString()
     };
-    if (window.API) {
-        try { await window.API.consultation.create(payload); }
-        catch (err) {
-            statusEl.textContent = '❌ ' + (err.message || 'Submission failed.');
-            statusEl.className = 'tutor-status error';
-            statusEl.hidden = false;
-            return;
-        }
+    try { await window.API.applications.create(payload); }
+    catch (err) {
+        statusEl.textContent = '❌ ' + window.API.errorMessage(err, 'Submission failed.');
+        statusEl.className = 'tutor-status error';
+        statusEl.hidden = false;
+        return;
     }
     statusEl.textContent = '✅ Tutor request submitted! We will contact you soon.';
     statusEl.className = 'tutor-status success';
@@ -2230,8 +2140,11 @@ function renderLuSETrends() {
         buildLuSETrendChart({ title: 'Foreign Exchange (USD) — Monthly Trend', data: T.fxUsdMonthly || [], color: '#d97706', prefix: 'ZMW ' })
     ].filter(Boolean);
     if (!charts.length) { console.error('[LuSE-Trends] All chart data empty'); return; }
-    trendsEl.innerHTML = charts.join('');
-    console.log(`[LuSE-Trends] ✔ Rendered ${charts.length} charts`);
+    // There is no live LuSE feed: label the static series with their last data point.
+    const last = (T.lasi7Day || [])[(T.lasi7Day || []).length - 1];
+    const asOf = (D.asOf || (last && last.date)) ? `<p class="etf-luse-asof" style="grid-column:1/-1;margin:0;color:#64748b;font-size:.8rem">
+        <i class="fas fa-circle-info"></i> Reference data as of ${escapeHtml(D.asOf || last.date)} — not live market prices.</p>` : '';
+    trendsEl.innerHTML = asOf + charts.join('');
 }
 
 function setLuseData(trends) {
@@ -2241,12 +2154,11 @@ function setLuseData(trends) {
     if (t) { t.innerHTML = ''; renderLuSETrends(); }
 }
 
-function openETF() {
+async function openETF() {
     const modal = $('#etfModal');
     if (!modal) return;
     seedETFData();
     AppState.etf.watchlist = loadFromStorage(STORAGE_KEYS.watchlist, []);
-    AppState.etf.portfolio = loadFromStorage(STORAGE_KEYS.portfolio, {});
     renderETFExchanges();
     renderETFWatchlist();
     renderETFPortfolio();
@@ -2255,6 +2167,54 @@ function openETF() {
     modal.hidden = false;
     modal.removeAttribute('hidden');
     requestAnimationFrame(() => modal.classList.add('active'));
+    await syncETFFromServer();
+}
+
+/**
+ * Merges live prices from the API into the catalogue and marks which
+ * companies can actually be traded (the server only trades listed symbols),
+ * then loads the user's real portfolio.
+ */
+async function syncETFFromServer() {
+    try {
+        const r = await window.API.cache.through('etf_companies', () => window.API.etf.companies({ limit: 200 }));
+        const live = new Map((r.companies || []).map(c => [String(c.symbol).toUpperCase(), c]));
+        AppState.etf.companies.forEach(c => {
+            const l = live.get(String(c.symbol).toUpperCase());
+            c.tradable = !!l;
+            if (l) {
+                c.price = Number(l.price) || c.price;
+                if (l.changePercent != null) c.change = Number(l.changePercent);
+            }
+        });
+        // Server-listed companies missing from the static catalogue.
+        live.forEach((l, sym) => {
+            if (!AppState.etf.companies.some(c => String(c.symbol).toUpperCase() === sym)) {
+                AppState.etf.companies.push({
+                    symbol: l.symbol, name: l.name, price: Number(l.price) || 0, change: Number(l.changePercent) || 0,
+                    exchange: l.exchange, exchangeSymbol: l.exchange, currency: l.currency, tradable: true
+                });
+            }
+        });
+        AppState.etf.pricesAsOf = r._stale ? null : new Date();
+    } catch (err) {
+        console.warn('[ETF] live prices unavailable:', err.message);
+    }
+    await loadETFPortfolio();
+    renderETFExchanges();
+    renderETFPortfolio();
+    updateETFStats();
+}
+
+async function loadETFPortfolio() {
+    if (!window.API?.isLoggedIn()) { AppState.etf.portfolio = {}; return; }
+    try {
+        const r = await window.API.etf.portfolio();
+        const holdings = (r.portfolio && r.portfolio.holdings) || [];
+        AppState.etf.portfolio = Object.fromEntries(holdings.map(h => [h.symbol, { qty: h.shares, avgPrice: h.avgPrice }]));
+    } catch (err) {
+        console.warn('[ETF] portfolio unavailable:', err.message);
+    }
 }
 function closeETF() {
     const modal = $('#etfModal');
@@ -2538,80 +2498,44 @@ async function handleTradeSubmit(e) {
     const qty = parseInt($('#etfShareQty')?.value) || 0;
     const statusEl = $('#etfTradeStatus');
     if (!statusEl) return;
-    if (qty <= 0) {
-        statusEl.textContent = '❌ Please enter a valid quantity.';
+    const fail = (msg) => {
+        statusEl.textContent = '❌ ' + msg;
         statusEl.className = 'etf-trade-status error';
         statusEl.hidden = false;
-        return;
-    }
+    };
+    if (qty <= 0) return fail('Please enter a valid quantity.');
+    if (!window.API.requireLogin('🔒 Please sign in to trade')) return;
     const company = AppState.etf.companies.find(c => c.symbol === symbol);
-    const subtotal = company.price * qty;
-    const commission = subtotal * (AppState.etf.commission / 100);
-    const total = mode === 'buy' ? subtotal + commission : subtotal - commission;
-    if (mode === 'buy') {
-        if (AppState.wallet.balance < total) {
-            statusEl.textContent = `❌ Insufficient balance. You need ${money(total)} but have ${money(AppState.wallet.balance)}.`;
-            statusEl.className = 'etf-trade-status error';
-            statusEl.hidden = false;
-            return;
-        }
-        if (window.API) {
-            try {
-                await window.API.etf.create({
-                    action: 'buy', symbol, exchange: company.exchange, currency: company.currency,
-                    price: company.price, quantity: qty, subtotal, commission, total,
-                    placedAt: new Date().toISOString()
-                });
-            } catch (err) {
-                statusEl.textContent = '❌ ' + (err.message || 'Order failed.');
-                statusEl.className = 'etf-trade-status error';
-                statusEl.hidden = false;
-                return;
-            }
-        }
-        WalletController.adjust(-total, { desc: `ETF buy ${qty}×${symbol}`, type: 'out' });
-        const holding = AppState.etf.portfolio[symbol] || { qty: 0, avgPrice: 0 };
-        const newQty = holding.qty + qty;
-        const newAvg = ((holding.avgPrice * holding.qty) + subtotal) / newQty;
-        AppState.etf.portfolio[symbol] = { qty: newQty, avgPrice: newAvg };
-        statusEl.textContent = `✅ Bought ${qty} shares of ${symbol} for ${money(total)}.`;
-        statusEl.className = 'etf-trade-status success';
-    } else {
+    if (!company) return fail('Unknown company.');
+    if (company.tradable === false) return fail(`${symbol} is shown for information only and cannot be traded yet.`);
+    if (mode === 'sell') {
         const holding = AppState.etf.portfolio[symbol];
-        if (!holding || holding.qty < qty) {
-            statusEl.textContent = `❌ You only own ${holding?.qty || 0} shares.`;
-            statusEl.className = 'etf-trade-status error';
-            statusEl.hidden = false;
-            return;
-        }
-        if (window.API) {
-            try {
-                await window.API.etf.create({
-                    action: 'sell', symbol, exchange: company.exchange, currency: company.currency,
-                    price: company.price, quantity: qty, subtotal, commission, total,
-                    placedAt: new Date().toISOString()
-                });
-            } catch (err) {
-                statusEl.textContent = '❌ ' + (err.message || 'Order failed.');
-                statusEl.className = 'etf-trade-status error';
-                statusEl.hidden = false;
-                return;
-            }
-        }
-        WalletController.adjust(total, { desc: `ETF sell ${qty}×${symbol}`, type: 'in' });
-        holding.qty -= qty;
-        if (holding.qty <= 0) delete AppState.etf.portfolio[symbol];
-        else AppState.etf.portfolio[symbol] = holding;
-        statusEl.textContent = `✅ Sold ${qty} shares of ${symbol} for ${money(total)}.`;
-        statusEl.className = 'etf-trade-status success';
+        if (!holding || holding.qty < qty) return fail(`You only own ${holding?.qty || 0} shares.`);
     }
-    statusEl.hidden = false;
-    saveToStorage(STORAGE_KEYS.portfolio, AppState.etf.portfolio);
-    updateETFStats();
-    renderETFPortfolio();
-    setTimeout(() => { closeETFDetail(); statusEl.hidden = true; }, 1800);
-}
 
+    const btn = e.submitter || $('#etfTradeForm button[type="submit"]');
+    if (btn) btn.disabled = true;
+    try {
+        // The server prices the trade and moves the money; the client only displays it.
+        const r = mode === 'buy' ? await window.API.etf.buy(symbol, qty) : await window.API.etf.sell(symbol, qty);
+        const amount = r.payment && r.payment.amount;
+        statusEl.textContent = mode === 'buy'
+            ? `✅ Bought ${qty} shares of ${symbol}${amount ? ' for ' + money(amount) : ''}.`
+            : `✅ Sold ${qty} shares of ${symbol}${amount ? ' for ' + money(amount) : ''}.`;
+        statusEl.className = 'etf-trade-status success';
+        statusEl.hidden = false;
+        if (r.wallet && typeof WalletController !== 'undefined') WalletController.set(r.wallet);
+        window.wallet?.sync?.();
+        await loadETFPortfolio();
+        updateETFStats();
+        renderETFPortfolio();
+        setTimeout(() => { closeETFDetail(); statusEl.hidden = true; }, 1800);
+    } catch (err) {
+        fail(window.API.errorMessage(err, 'Order failed.'));
+    } finally {
+        if (btn) btn.disabled = false;
+    }
+}
 function openPortfolio() {
     const modal = $('#etfPortfolioModal');
     if (!modal) return;
@@ -2692,70 +2616,109 @@ const BET_COMPANIES_POPULAR = [
     { id: 'bet9ja',     name: 'Bet9ja',        color: '#16a34a' }
 ];
 
-const BET_EVENTS = [
-    { id: 'evt1', icon: '⚽', name: 'Zambia vs Kenya',       league: 'Africa Cup',     date: 'Today 18:00',    players: 12 },
-    { id: 'evt2', icon: '⚽', name: 'Arsenal vs Chelsea',    league: 'Premier League', date: 'Today 20:00',    players: 34 },
-    { id: 'evt3', icon: '🏀', name: 'Lakers vs Celtics',     league: 'NBA',            date: 'Tomorrow 02:00', players: 8  },
-    { id: 'evt4', icon: '🎾', name: 'Djokovic vs Alcaraz',   league: 'Wimbledon',      date: 'Tomorrow 15:00', players: 5  }
+/* Events come from GET /api/bets/events (created by admins). Each has its
+   own outcomes ({ key, label, odds }); all bets are placed with the house. */
+let BET_EVENTS = [];
+const BET_HOUSE = { id: 'zbs', name: 'ZBS Sportsbook', color: '#1f7a3d' };
+const BET_GAMES = [
+    { key: 'chess',     icon: '♟️', name: 'Chess',         desc: 'Classic strategy game' },
+    { key: 'checkers',  icon: '⚫', name: 'Checkers',      desc: 'Fast tactical game' },
+    { key: 'tictactoe', icon: '⭕', name: 'Tic-Tac-Toe',   desc: '3 in a row' },
+    { key: 'cards',     icon: '🃏', name: 'Cards',         desc: 'Play a hand of cards' },
+    { key: 'quiz',      icon: '🧠', name: 'Quiz Battle',   desc: 'Test your knowledge' },
+    { key: 'scramble',  icon: '🔤', name: 'Word Scramble', desc: 'Unscramble the words' }
 ];
-const BET_OUTCOMES = [
-    { name: 'Home Win', odds: 1.85 },
-    { name: 'Draw',     odds: 3.20 },
-    { name: 'Away Win', odds: 2.40 }
-];
+
+function mapBetEvent(e) {
+    const d = new Date(e.startTime);
+    return {
+        id: e._id, icon: e.icon || '🎯', name: e.eventName, league: e.league || e.sport,
+        date: isNaN(d) ? '' : d.toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }),
+        outcomes: (e.outcomes || []).map(o => ({ key: o.key, label: o.label || o.key, odds: Number(o.odds) })),
+        pvpEnabled: !!e.pvpEnabled
+    };
+}
+function outcomeLabel(evt, key) {
+    const o = evt && evt.outcomes.find(x => x.key === key);
+    return o ? o.label : key;
+}
+async function loadBetEvents() {
+    try {
+        const r = await window.API.cache.through('bet_events', () => window.API.bets.events({ status: 'upcoming' }));
+        BET_EVENTS = (r.events || []).map(mapBetEvent);
+    } catch (err) {
+        console.warn('[Bets] could not load events:', err.message);
+        BET_EVENTS = [];
+    }
+}
+/** Loads the signed-in user's bets into AppState.bets (shape used by the renderers). */
+async function loadMyBets() {
+    if (!window.API?.isLoggedIn()) { AppState.bets = { active: [], history: [], totalWon: 0 }; return; }
+    try {
+        const [mine, hist] = await Promise.all([window.API.bets.mine({ limit: 100 }), window.API.bets.history()]);
+        const map = (b) => {
+            const evt = b.event ? mapBetEvent(b.event) : null;
+            return {
+                id: b._id,
+                type: b.mode === 'pvp' ? 'pvp' : b.mode === 'game' ? 'game' : 'company',
+                event: evt ? evt.name : (BET_GAMES.find(g => g.key === b.gameType)?.name || b.gameType || 'Bet'),
+                eventIcon: evt ? evt.icon : '🎮',
+                pick: b.mode === 'game' ? 'Challenge' : (b.role === 'opponent' ? b.opponentPick : b.pick),
+                amount: b.stake, odds: b.odds, payout: b.payout, status: b.status
+            };
+        };
+        const all = (mine.bets || []).map(map);
+        AppState.bets = {
+            active: all.filter(b => ['pending', 'matched', 'live'].includes(b.status)),
+            history: all.filter(b => !['pending', 'matched', 'live'].includes(b.status)),
+            totalWon: (hist.stats && hist.stats.totalWon) || 0
+        };
+    } catch (err) {
+        console.warn('[Bets] could not load your bets:', err.message);
+    }
+}
+function betStatus(id, msg, kind) {
+    const el = $(id);
+    if (!el) return;
+    el.textContent = msg;
+    el.className = 'bet-place-status ' + (kind || 'error');
+    el.hidden = false;
+}
 
 /* Slip state: { eventId: { company, pick, odds } } */
 let _betSlip = {};
 
 /* ---------- Company persistence ---------- */
 function loadBetCompanies() {
-    let list;
-    try { list = JSON.parse(localStorage.getItem(STORAGE_KEYS.betCompanies) || 'null'); }
-    catch (_) { list = null; }
-    if (!Array.isArray(list) || list.length === 0) {
-        list = [{ ...BET_COMPANIES_POPULAR[0] }];
-        saveBetCompanies(list);
-    }
-    return list;
+    // Third-party bookmakers are not integrated; every bet is with the house.
+    return [{ ...BET_HOUSE }];
 }
 function saveBetCompanies(list) {
     try { localStorage.setItem(STORAGE_KEYS.betCompanies, JSON.stringify(list)); } catch (_) {}
 }
-function addBetCompany(company) {
-    const list = loadBetCompanies();
-    if (!company?.name) return false;
-    if (list.some(c => c.name.toLowerCase() === company.name.toLowerCase())) return false;
-    list.push({
-        id: company.id || ('co_' + Date.now().toString(36)),
-        name: company.name,
-        color: company.color || '#1f7a3d'
-    });
-    saveBetCompanies(list);
-    return true;
+function addBetCompany() {
+    showToast('Only ZBS Sportsbook is available for now.');
+    return false;
 }
-function removeBetCompany(id) {
-    const list = loadBetCompanies().filter(c => c.id !== id);
-    saveBetCompanies(list);
-    Object.keys(_betSlip).forEach(evtId => {
-        if (_betSlip[evtId]?.company === id) delete _betSlip[evtId];
-    });
-}
-
+function removeBetCompany() { /* the house cannot be removed */ }
 /* ---------- open / close hub ---------- */
-function openBetting() {
+async function openBetting() {
     const modal = $('#betModal');
     if (!modal) return;
-    seedBetData();
-    renderBetEvents();
+    // The third-party company tools are not available (house-only betting).
+    $('.bet-company-toolbar')?.setAttribute('hidden', '');
+    $('#betCompanyManager')?.setAttribute('hidden', '');
+    modal.hidden = false;
+    modal.removeAttribute('hidden');
+    requestAnimationFrame(() => modal.classList.add('active'));
     renderBetGames();
+    await Promise.all([loadBetEvents(), loadMyBets()]);
+    renderBetEvents();
     renderMyBets();
     updateBetStats();
     renderBetCompanies();
     renderBetMultiCompanyEvents();
     renderBetSlip();
-    modal.hidden = false;
-    modal.removeAttribute('hidden');
-    requestAnimationFrame(() => modal.classList.add('active'));
 }
 function closeBet() {
     const modal = $('#betModal');
@@ -2769,24 +2732,25 @@ function renderBetEvents() {
     const pvpList = $('#betPvpEventsList');
     const pvpCount = $('#betPvpCount');
     if (!pvpList) return;
-    if (pvpCount) pvpCount.textContent = BET_EVENTS.length;
-    pvpList.innerHTML = BET_EVENTS.map(e => `
+    const pvpEvents = BET_EVENTS.filter(e => e.pvpEnabled);
+    if (pvpCount) pvpCount.textContent = pvpEvents.length;
+    if (!pvpEvents.length) {
+        pvpList.innerHTML = '<p class="bet-empty-note" style="padding:12px;color:#64748b">No PvP events open right now.</p>';
+        return;
+    }
+    pvpList.innerHTML = pvpEvents.map(e => `
         <div class="bet-event-row" data-action="openBetPlace" data-event-id="${e.id}">
             <div class="bet-event-left">
                 <div class="bet-event-icon-wrap">${e.icon}</div>
                 <div class="bet-event-info">
-                    <span class="bet-event-name">${e.name}</span>
+                    <span class="bet-event-name">${escapeHtml(e.name)}</span>
                     <div class="bet-event-meta">
-                        <span class="bet-meta-badge">${e.league}</span>
-                        <span><i class="fas fa-clock"></i> ${e.date}</span>
+                        <span class="bet-meta-badge">${escapeHtml(e.league)}</span>
+                        <span><i class="fas fa-clock"></i> ${escapeHtml(e.date)}</span>
                     </div>
                 </div>
             </div>
             <div class="bet-event-right">
-                <div class="bet-event-players">
-                    <span class="bet-event-players-label">Players</span>
-                    <span class="bet-event-players-value">${e.players} waiting</span>
-                </div>
                 <button class="bet-event-cta-btn pvp">
                     <i class="fas fa-handshake"></i> Join
                 </button>
@@ -3006,20 +2970,24 @@ function renderBetMultiCompanyEvents() {
         return;
     }
 
+    if (!BET_EVENTS.length) {
+        container.innerHTML = '<p class="bet-empty-note" style="padding:12px;color:#64748b">No events are open for betting right now.</p>';
+        return;
+    }
     container.innerHTML = BET_EVENTS.map(e => {
         const rows = companies.map(co => {
             const leg = _betSlip[e.id];
             const selectedPick = leg?.company === co.id ? leg.pick : null;
             const initials = co.name.slice(0, 2).toUpperCase();
-            const outcomes = BET_OUTCOMES.map(o => {
-                const isSel = selectedPick === o.name;
+            const outcomes = e.outcomes.map(o => {
+                const isSel = selectedPick === o.key;
                 return `
                     <button type="button" class="bet-outcome-mini-btn${isSel ? ' selected' : ''}"
                             data-event-id="${e.id}"
                             data-company-id="${co.id}"
-                            data-outcome="${o.name}"
+                            data-outcome="${escapeHtml(o.key)}"
                             data-odds="${o.odds}">
-                        <span class="bet-outcome-mini-label">${o.name}</span>
+                        <span class="bet-outcome-mini-label">${escapeHtml(o.label)}</span>
                         <span class="bet-outcome-mini-odds">${o.odds.toFixed(2)}</span>
                     </button>
                 `;
@@ -3125,7 +3093,7 @@ function renderBetSlip() {
                     <strong>${escapeHtml(evt?.name || evtId)}</strong><br>
                     <small style="color:#64748b">
                         <i class="fas fa-building"></i> ${escapeHtml(co.name)} ·
-                        <strong>${escapeHtml(leg.pick)}</strong> @ ${leg.odds.toFixed(2)}
+                        <strong>${escapeHtml(outcomeLabel(evt, leg.pick))}</strong> @ ${leg.odds.toFixed(2)}
                     </small>
                 </div>
                 <button type="button" class="bet-slip-item-remove"
@@ -3137,9 +3105,10 @@ function renderBetSlip() {
         `;
     }).join('');
 
+    void combinedOdds;
+    // Accumulators are not supported: each selection is placed as its own bet.
     totalsEl.innerHTML = `
-        <span>Combined Odds: <strong>${combinedOdds.toFixed(2)}</strong></span>
-        <span>${evtIds.length} leg${evtIds.length > 1 ? 's' : ''}</span>
+        <span>${evtIds.length} selection${evtIds.length > 1 ? 's' : ''} · placed as separate bets</span>
     `;
 }
 
@@ -3218,91 +3187,50 @@ function confirmAddBetCompany() {
 }
 
 /* ---------- Confirm combined bet ---------- */
-function confirmMultiCompanyBet() {
-    const statusEl = $('#betCompanyStatus');
+async function confirmMultiCompanyBet() {
     const evtIds = Object.keys(_betSlip);
+    const statusEl = $('#betCompanyStatus');
     if (statusEl) statusEl.hidden = true;
-    if (!evtIds.length) {
-        if (statusEl) { statusEl.textContent = '❌ Add at least one pick.'; statusEl.className = 'bet-place-status error'; statusEl.hidden = false; }
-        return;
-    }
-    const stakeStr = prompt('Enter total stake (ZMW):', '50');
-    const stake = parseFloat(stakeStr);
-    if (!stake || stake < 10) {
-        if (statusEl) { statusEl.textContent = '❌ Minimum stake is ZMW 10.'; statusEl.className = 'bet-place-status error'; statusEl.hidden = false; }
-        return;
-    }
-    if (AppState.wallet.balance < stake) {
-        if (statusEl) { statusEl.textContent = `❌ Insufficient balance (have ${money(AppState.wallet.balance)}).`; statusEl.className = 'bet-place-status error'; statusEl.hidden = false; }
-        return;
+    if (!evtIds.length) return betStatus('#betCompanyStatus', '❌ Add at least one pick.');
+    if (!window.API.requireLogin('🔒 Please sign in to place bets')) return;
+    const stake = parseFloat(prompt(`Stake per selection (${evtIds.length} bet${evtIds.length > 1 ? 's' : ''}):`, '50'));
+    if (!stake || stake < 10) return betStatus('#betCompanyStatus', '❌ Minimum stake is 10 per selection.');
+    const total = stake * evtIds.length;
+    if (AppState.wallet.balance < total) {
+        return betStatus('#betCompanyStatus', `❌ Insufficient balance: ${money(total)} needed, you have ${money(AppState.wallet.balance)}.`);
     }
 
-    const companies = loadBetCompanies();
-    const mapCo = Object.fromEntries(companies.map(c => [c.id, c]));
-    let combinedOdds = 1;
-    const legs = evtIds.map(evtId => {
+    let placed = 0;
+    const errors = [];
+    for (const evtId of evtIds) {
         const leg = _betSlip[evtId];
-        const evt = BET_EVENTS.find(e => e.id === evtId);
-        combinedOdds *= leg.odds;
-        return {
-            eventId: evtId,
-            event: evt?.name || evtId,
-            eventIcon: evt?.icon || '🎯',
-            pick: leg.pick,
-            odds: leg.odds,
-            companyId: leg.company,
-            company: mapCo[leg.company]?.name || 'Unknown'
-        };
-    });
-
-    const payload = {
-        type: 'multi-company',
-        legs,
-        combinedOdds: +combinedOdds.toFixed(2),
-        stake,
-        potentialPayout: +(stake * combinedOdds).toFixed(2),
-        status: 'pending',
-        placedAt: new Date().toISOString()
-    };
-
-    if (window.API?.bets?.create) {
-        try { window.API.bets.create(payload).catch(() => {}); } catch (_) {}
+        try {
+            await window.API.bets.company(evtId, leg.pick, stake);
+            placed += 1;
+            delete _betSlip[evtId];
+        } catch (err) {
+            const evt = BET_EVENTS.find(e => e.id === evtId);
+            errors.push(`${evt ? evt.name : 'Event'}: ${window.API.errorMessage(err)}`);
+        }
     }
-
-    WalletController.adjust(-stake, {
-        desc: `Multi-company bet · ${legs.length} legs`,
-        type: 'out'
-    });
-    AppState.bets.active.push({ id: 'bet_' + Date.now().toString(36), ...payload });
-    saveToStorage(STORAGE_KEYS.bets, AppState.bets);
+    window.wallet?.sync?.();
+    await loadMyBets();
     updateBetStats();
     renderMyBets();
-
-    _betSlip = {};
     renderBetMultiCompanyEvents();
     renderBetSlip();
-
-    showToast(`✅ Bet placed · ${legs.length} leg${legs.length > 1 ? 's' : ''} · ${money(stake)} · odds ${combinedOdds.toFixed(2)}`);
+    if (errors.length) betStatus('#betCompanyStatus', `⚠️ ${placed} placed, ${errors.length} failed — ${errors.join('; ')}`);
+    if (placed) showToast(`✅ ${placed} bet${placed > 1 ? 's' : ''} placed · ${money(stake)} each`);
 }
-
 /* ---------- Games ---------- */
 function renderBetGames() {
     const grid = $('#betGamesGrid');
     if (!grid) return;
-    const games = [
-        { id: 'g1', icon: '♟️', name: 'Chess',             desc: 'Classic strategy game',  players: '1,234' },
-        { id: 'g2', icon: '🎯', name: 'Darts',             desc: 'Aim and throw',          players: '856' },
-        { id: 'g3', icon: '🃏', name: 'Cards',             desc: 'Poker & more',           players: '2,103' },
-        { id: 'g4', icon: '🎲', name: 'Dice',              desc: 'Roll to win',            players: '3,421' },
-        { id: 'g5', icon: '⚽', name: 'Penalty Shootout',  desc: 'Score the winner',       players: '1,876' },
-        { id: 'g6', icon: '🏓', name: 'Ping Pong',         desc: 'Fast-paced fun',         players: '987' }
-    ];
-    grid.innerHTML = games.map(g => `
-        <div class="bet-game-card" data-action="openBetGame" data-game-id="${g.id}">
+    grid.innerHTML = BET_GAMES.map(g => `
+        <div class="bet-game-card" data-action="openBetGame" data-game-id="${g.key}">
             <div class="bet-game-card-icon">${g.icon}</div>
             <div class="bet-game-card-name">${g.name}</div>
             <div class="bet-game-card-desc">${g.desc}</div>
-            <div class="bet-game-card-players"><i class="fas fa-users"></i> ${g.players} playing</div>
             <button class="bet-game-card-btn">Play Now</button>
         </div>
     `).join('');
@@ -3310,7 +3238,6 @@ function renderBetGames() {
         el.addEventListener('click', () => openBetGame(el.dataset.gameId));
     });
 }
-
 function renderMyBets() {
     const list = $('#betMyBetsList');
     const empty = $('#betMyBetsEmpty');
@@ -3325,9 +3252,9 @@ function renderMyBets() {
     }
     empty?.classList.remove('show');
     list.innerHTML = active.map(b => {
-        const badge = b.type === 'pvp' ? 'VS Peer'
-                    : b.type === 'multi-company' ? `${b.legs?.length || 0} legs`
-                    : 'VS Company';
+        const badge = b.type === 'pvp' ? (b.status === 'matched' ? 'VS Peer · matched' : 'VS Peer · waiting')
+                    : b.type === 'game' ? 'Game'
+                    : 'VS House';
         const pickLine = b.type === 'multi-company'
             ? (b.legs || []).map(l => `${l.company}: ${l.pick}`).slice(0, 2).join(' · ')
                 + (b.legs?.length > 2 ? ' +more' : '')
@@ -3349,11 +3276,29 @@ function renderMyBets() {
                         <span class="bet-event-players-label">Stake</span>
                         <span class="bet-event-players-value">${money(b.amount || b.stake || 0)}</span>
                     </div>
-                    <span class="market-order-status pending">${b.status}</span>
+                    <span class="market-order-status pending">${escapeHtml(b.status)}</span>
+                    ${b.status === 'pending' && b.type !== 'company'
+                        ? `<button type="button" class="bet-slip-clear-btn" data-cancel-bet="${b.id}">Cancel</button>` : ''}
                 </div>
             </div>
         `;
     }).join('');
+    $$('[data-cancel-bet]', list).forEach(btn => {
+        btn.addEventListener('click', async () => {
+            btn.disabled = true;
+            try {
+                await window.API.bets.cancel(btn.dataset.cancelBet);
+                showToast('✅ Bet cancelled and stake refunded');
+                window.wallet?.sync?.();
+                await loadMyBets();
+                renderMyBets();
+                updateBetStats();
+            } catch (err) {
+                showToast('❌ ' + window.API.errorMessage(err));
+                btn.disabled = false;
+            }
+        });
+    });
 }
 
 function updateBetStats() {
@@ -3368,17 +3313,18 @@ let currentBetEvent = null;
 function openBetPlace(eventId) {
     const modal = $('#betPlaceModal');
     if (!modal) return;
-    const evt = BET_EVENTS.find(e => e.id === eventId) || BET_EVENTS[0];
+    const evt = BET_EVENTS.find(e => e.id === eventId);
+    if (!evt) return;
     currentBetEvent = evt;
     const iconEl = $('#betPlaceEventIcon'); if (iconEl) iconEl.textContent = evt.icon;
     const nameEl = $('#betPlaceEventName'); if (nameEl) nameEl.textContent = evt.name;
     const metaEl = $('#betPlaceEventMeta'); if (metaEl) metaEl.textContent = `${evt.league} · ${evt.date}`;
     const picksEl = $('#betPlacePicks');
     if (picksEl) {
-        picksEl.innerHTML = ['Home Win', 'Draw', 'Away Win'].map((p, i) => `
-            <button type="button" class="bet-pick-btn" data-pick="${p}">
-                <span class="bet-pick-name">${p}</span>
-                <span class="bet-pick-info">${i === 0 ? '1.85' : i === 1 ? '3.20' : '2.40'}</span>
+        picksEl.innerHTML = evt.outcomes.map(o => `
+            <button type="button" class="bet-pick-btn" data-pick="${escapeHtml(o.key)}">
+                <span class="bet-pick-name">${escapeHtml(o.label)}</span>
+                <span class="bet-pick-info">Winner takes both stakes</span>
             </button>
         `).join('');
         $$('.bet-pick-btn', picksEl).forEach(btn => {
@@ -3403,26 +3349,24 @@ function closeBetPlace() {
         $('#betPlaceStatus')?.setAttribute('hidden', '');
     }, 200);
 }
-function confirmBetPlace() {
+async function confirmBetPlace() {
     const pick = $('.bet-pick-btn.selected')?.dataset.pick;
-    const amount = parseInt($('#betPlaceAmount')?.value) || 0;
-    const statusEl = $('#betPlaceStatus');
-    if (!statusEl) return;
-    if (!pick) { statusEl.textContent = '❌ Please choose a pick.'; statusEl.className = 'bet-place-status error'; statusEl.hidden = false; return; }
-    if (amount < 10) { statusEl.textContent = '❌ Minimum bet is ZMW 10.'; statusEl.className = 'bet-place-status error'; statusEl.hidden = false; return; }
-    if (AppState.wallet.balance < amount) {
-        statusEl.textContent = `❌ Insufficient balance. You have ${money(AppState.wallet.balance)}.`;
-        statusEl.className = 'bet-place-status error'; statusEl.hidden = false; return;
+    const amount = parseFloat($('#betPlaceAmount')?.value) || 0;
+    if (!pick) return betStatus('#betPlaceStatus', '❌ Please choose a pick.');
+    if (amount < 10) return betStatus('#betPlaceStatus', '❌ Minimum bet is 10.');
+    if (!window.API.requireLogin('🔒 Please sign in to place bets')) return;
+    if (AppState.wallet.balance < amount) return betStatus('#betPlaceStatus', `❌ Insufficient balance. You have ${money(AppState.wallet.balance)}.`);
+    try {
+        const r = await window.API.bets.pvp(currentBetEvent.id, pick, amount);
+        window.wallet?.sync?.();
+        await loadMyBets();
+        updateBetStats(); renderMyBets(); closeBetPlace();
+        showToast(r.role === 'opponent'
+            ? `✅ Matched! ${outcomeLabel(currentBetEvent, pick)} on ${currentBetEvent.name}`
+            : `⏳ Bet placed — waiting for an opponent on ${currentBetEvent.name}`);
+    } catch (err) {
+        betStatus('#betPlaceStatus', '❌ ' + window.API.errorMessage(err));
     }
-    WalletController.adjust(-amount, { desc: `PvP bet: ${pick}`, type: 'out' });
-    AppState.bets.active.push({
-        id: 'bet_' + Date.now().toString(36),
-        type: 'pvp', event: currentBetEvent.name, eventIcon: currentBetEvent.icon,
-        pick, amount, status: 'pending', placedAt: new Date().toISOString()
-    });
-    saveToStorage(STORAGE_KEYS.bets, AppState.bets);
-    updateBetStats(); renderMyBets(); closeBetPlace();
-    showToast(`✅ Bet placed: ${pick} on ${currentBetEvent.name}`);
 }
 function cancelBetMatch() {
     $('#betMatchmakingSection')?.setAttribute('hidden', '');
@@ -3430,18 +3374,12 @@ function cancelBetMatch() {
 }
 
 /* ---------- Games lobby ---------- */
+let currentBetGame = null;
 function openBetGame(gameId) {
     const modal = $('#betGameModal');
     if (!modal) return;
-    const games = {
-        g1: { icon: '♟️', name: 'Chess',            desc: 'Classic strategy game.' },
-        g2: { icon: '🎯', name: 'Darts',            desc: 'Aim and throw.' },
-        g3: { icon: '🃏', name: 'Cards',            desc: 'Poker & more.' },
-        g4: { icon: '🎲', name: 'Dice',             desc: 'Roll to win.' },
-        g5: { icon: '⚽', name: 'Penalty Shootout', desc: 'Score the winner.' },
-        g6: { icon: '🏓', name: 'Ping Pong',        desc: 'First to 11 wins.' }
-    };
-    const g = games[gameId] || games.g1;
+    const g = BET_GAMES.find(x => x.key === gameId) || BET_GAMES[0];
+    currentBetGame = g;
     const iconEl = $('#betGameIcon'); if (iconEl) iconEl.textContent = g.icon;
     const nameEl = $('#betGameName'); if (nameEl) nameEl.textContent = g.name;
     const descEl = $('#betGameDesc'); if (descEl) descEl.textContent = g.desc;
@@ -3460,20 +3398,23 @@ function closeBetGame() {
         $('#betGameStatus')?.setAttribute('hidden', '');
     }, 200);
 }
-function confirmBetGame() {
-    const amount = parseInt($('#betGameStake')?.value) || 0;
-    const statusEl = $('#betGameStatus');
-    if (!statusEl) return;
-    if (amount < 10) { statusEl.textContent = '❌ Minimum stake is ZMW 10.'; statusEl.className = 'bet-place-status error'; statusEl.hidden = false; return; }
-    if (AppState.wallet.balance < amount) {
-        statusEl.textContent = `❌ Insufficient balance.`; statusEl.className = 'bet-place-status error'; statusEl.hidden = false; return;
+async function confirmBetGame() {
+    const amount = parseFloat($('#betGameStake')?.value) || 0;
+    if (amount < 10) return betStatus('#betGameStatus', '❌ Minimum stake is 10.');
+    if (!window.API.requireLogin('🔒 Please sign in to play')) return;
+    if (AppState.wallet.balance < amount) return betStatus('#betGameStatus', '❌ Insufficient balance.');
+    try {
+        const r = await window.API.bets.challenge(currentBetGame.key, amount, 'friend');
+        window.wallet?.sync?.();
+        await loadMyBets();
+        renderMyBets(); updateBetStats();
+        betStatus('#betGameStatus', r.inviteLink
+            ? `✅ Challenge created. Share this invite: ${r.inviteLink}`
+            : `✅ Challenge created. Stake: ${money(amount)}`, 'success');
+    } catch (err) {
+        betStatus('#betGameStatus', '❌ ' + window.API.errorMessage(err));
     }
-    WalletController.adjust(-amount, { desc: 'Game stake', type: 'out' });
-    statusEl.textContent = `✅ Game started! Stake: ${money(amount)}`;
-    statusEl.className = 'bet-place-status success'; statusEl.hidden = false;
-    setTimeout(closeBetGame, 1500);
 }
-
 /* ---------- History ---------- */
 function openBetHistory() {
     const modal = $('#betHistoryModal');
@@ -3519,8 +3460,8 @@ function renderBetHistory() {
                 <div class="bet-event-info">
                     <span class="bet-event-name">${escapeHtml(b.event || 'Bet')}</span>
                     <div class="bet-event-meta">
-                        <span class="bet-meta-badge">${b.type === 'pvp' ? 'VS Peer' : b.type === 'multi-company' ? 'Multi' : 'VS Company'}</span>
-                        <span>Pick: ${escapeHtml(b.pick || (b.legs?.length + ' legs') || '')}</span>
+                        <span class="bet-meta-badge">${b.type === 'pvp' ? 'VS Peer' : b.type === 'game' ? 'Game' : 'VS House'}</span>
+                        <span>Pick: ${escapeHtml(b.pick || '')}</span>
                     </div>
                 </div>
             </div>
@@ -3529,7 +3470,7 @@ function renderBetHistory() {
                     <span class="bet-event-players-label">Stake</span>
                     <span class="bet-event-players-value">${money(b.amount || b.stake || 0)}</span>
                 </div>
-                <span class="market-order-status ${b.status === 'won' ? 'paid' : 'pending'}">${b.status}</span>
+                <span class="market-order-status ${b.status === 'won' ? 'paid' : 'pending'}">${escapeHtml(b.status)}</span>
             </div>
         </div>
     `).join('');
@@ -3826,15 +3767,20 @@ async function handleBecomePartnerSubmit(e) {
         motivation: $('#bpMotivation').value.trim(), submittedAt: new Date().toISOString()
     };
 
-    if (window.API) {
-        try { await window.API.partners.create(payload); }
-        catch (err) {
-            if (status) { status.textContent = '⚠️ ' + (err.message || 'Submission failed.'); status.className = 'bp-status error'; status.hidden = false; }
-            return;
-        }
+    let saved;
+    try {
+        saved = await window.API.partners.become({
+            companyName: payload.company, category: payload.category, yearsInBusiness: payload.years,
+            website: payload.website, city: payload.city, employees: payload.employees,
+            contactName: payload.contactName, contactRole: payload.contactRole,
+            email: payload.email, phone: payload.phone, services: payload.services, motivation: payload.motivation
+        });
+    } catch (err) {
+        if (status) { status.textContent = '⚠️ ' + window.API.errorMessage(err, 'Submission failed.'); status.className = 'bp-status error'; status.hidden = false; }
+        return;
     }
 
-    const refCode = 'BP-' + Date.now().toString(36).toUpperCase().slice(-6);
+    const refCode = 'BP-' + String((saved.application && saved.application._id) || Date.now().toString(36)).slice(-6).toUpperCase();
     const body    = $('#becomePartnerModal .partner-modal-body');
     if (body) {
         body.innerHTML = `
@@ -3916,21 +3862,17 @@ function initPartnerModal() {
             return;
         }
 
-        if (window.API) {
-            try {
-                await window.API.partners.create({
-                    type: 'application', partnerCode: $('#partnerModalCode')?.textContent || '',
-                    partnerName: $('#partnerModalTitle')?.textContent || '', applicantName: name,
-                    applicantEmail: email, applicantPhone: phone, service,
-                    notes: $('#partnerApplicantNotes')?.value.trim() || '',
-                    submittedAt: new Date().toISOString()
-                });
-            } catch (err) {
-                formStatus.hidden = false;
-                formStatus.classList.add('error');
-                formStatus.textContent = '⚠️ ' + (err.message || 'Submission failed.');
-                return;
-            }
+        try {
+            await window.API.partners.apply({
+                partnerCode: $('#partnerModalCode')?.textContent || '',
+                fullName: name, email, phone, serviceRequired: service,
+                notes: $('#partnerApplicantNotes')?.value.trim() || ''
+            });
+        } catch (err) {
+            formStatus.hidden = false;
+            formStatus.classList.add('error');
+            formStatus.textContent = '⚠️ ' + window.API.errorMessage(err, 'Submission failed.');
+            return;
         }
 
         formStatus.hidden = false;
@@ -4364,8 +4306,8 @@ function handleAction(action, el) {
         case 'toggleCategory': toggleCategory(el); break;
         case 'openEntertainment': openEntertainment(); break;
         case 'closeEntertainment': closeEntertainment(); break;
-        case 'openFrontendUpload': openUploadModal(false); break;
-        case 'openBackendUpload': openUploadModal(true); break;
+        case 'openFrontendUpload':
+        case 'openBackendUpload': break; // handled by js/entertainment-upload.js
         case 'closeUploadModal': closeUploadModal(); break;
         case 'openEducation': openEducation(); break;
         case 'closeEducation': closeEducation(); break;
@@ -4482,7 +4424,6 @@ function bindEvents() {
     $('#shareCompany')?.addEventListener('change', updateShareAmount);
     $('#shareQuantity')?.addEventListener('input', updateShareAmount);
 
-    $('#uploadForm')?.addEventListener('submit', handleUpload);
 
     $('#institutionAppForm')?.addEventListener('submit', handleInstitutionApp);
     $('#tutorForm')?.addEventListener('submit', handleTutorRequest);
@@ -4737,13 +4678,22 @@ function bindEvents() {
    ================================================================ */
 function init() {
     AppState.user = (window.API?.Auth?.user?.()) || loadFromStorage(STORAGE_KEYS.user, null);
+    // Session ended (expired refresh token, revoked, or signed out in another tab).
+    window.addEventListener('zbs:logout', (e) => {
+        AppState.user = null;
+        AppState.wallet = { currency: AppState.wallet.currency, balance: 0 };
+        try { localStorage.removeItem(STORAGE_KEYS.wallet); } catch (_) {}
+        updateAuthUI();
+        if (e.detail && e.detail.reason === 'expired') showToast('🔒 Your session expired. Please sign in again.');
+    });
+    if (!window.API?.Auth?.isLoggedIn?.()) AppState.user = null;
     if (window.API?.Auth?.isLoggedIn?.()) {
         window.API.Auth.me()
             .then((r) => {
                 const user = r?.user || r?.data;
                 if (!user) return;
                 AppState.user   = user;
-                AppState.wallet = user.wallet || AppState.wallet;
+                AppState.wallet = r.wallet || user.wallet || AppState.wallet;
                 saveToStorage(STORAGE_KEYS.user, user);
                 saveToStorage(STORAGE_KEYS.wallet, AppState.wallet);
                 updateAuthUI();
@@ -4753,16 +4703,11 @@ function init() {
     AppState.wallet = loadFromStorage(STORAGE_KEYS.wallet, { currency: 'ZMW', balance: 0 });
     AppState.searchSeen = loadFromStorage(STORAGE_KEYS.searchSeen, false);
     AppState.entertainment = loadFromStorage(STORAGE_KEYS.entertainment, { cartoons: [], music: [], movies: [] });
-    AppState.bets = loadFromStorage(STORAGE_KEYS.bets, { active: [], history: [], totalWon: 0 });
     AppState.etf.watchlist = loadFromStorage(STORAGE_KEYS.watchlist, []);
-    AppState.etf.portfolio = loadFromStorage(STORAGE_KEYS.portfolio, {});
 
     seedETFData();
     seedEntertainment();
     seedEducation();
-    if (AppState.bets.active.length === 0 && AppState.bets.history.length === 0) {
-        seedBetData();
-    }
 
     loadBetCompanies(); // ensure default companies exist
 
@@ -5035,22 +4980,9 @@ if (document.readyState === 'loading') {
       let result;
 
       if (authMode === 'login') {
-        if (window.ZBS_API && typeof window.ZBS_API.login === 'function') {
-          result = await window.ZBS_API.login(payload);
-        } else if (window.API?.Auth?.login) {
-          result = await window.API.Auth.login(payload.email || payload.phone, payload.password);
-          if (result && !result.success) result = { success: true, user: result.user || result.data };
-        } else {
-          await new Promise(r => setTimeout(r, 600));
-          result = { success: true, user: { name: 'Demo User', country, currency } };
-        }
+        result = await window.ZBS_API.login(payload);
       } else {
-        if (window.ZBS_API && typeof window.ZBS_API.register === 'function') {
-          result = await window.ZBS_API.register(payload);
-        } else {
-          await new Promise(r => setTimeout(r, 700));
-          result = { success: true, user: { name: payload.fullName, country, currency } };
-        }
+        result = await window.ZBS_API.register(payload);
       }
 
       if (!result || !result.success) {
@@ -5065,8 +4997,9 @@ if (document.readyState === 'loading') {
 
       try {
         if (typeof AppState !== 'undefined') {
-          AppState.user = result.user || { name: payload.fullName || 'User', country, currency };
-          if (result.user?.wallet) AppState.wallet = result.user.wallet;
+          AppState.user = result.user;
+          AppState.wallet = result.wallet || { currency: (result.user && result.user.currency) || currency, balance: 0 };
+          saveToStorage(STORAGE_KEYS.wallet, AppState.wallet);
         }
         if (typeof updateAuthUI === 'function') updateAuthUI();
       } catch (_) {}
@@ -5128,12 +5061,75 @@ if (document.readyState === 'loading') {
   wireEye(eyeBtn, password);
   wireEye(confirmEyeBtn, confirmPassword);
 
-  forgotBtn?.addEventListener('click', () => {
+  forgotBtn?.addEventListener('click', async () => {
     if (successEl) successEl.hidden = true;
     if (errorEl) errorEl.hidden = true;
-    document.dispatchEvent(new CustomEvent('zbs:forgotPassword'));
-    showError('Password reset is not available in this demo.');
+    let id = identifier.value.trim();
+    if (!id) return showError('Enter your email address above, then tap "Forgot password?".');
+    if (mode === 'phone' && !id.startsWith('+') && prefix && prefix.textContent) {
+      id = prefix.textContent + id.replace(/^0+/, '');
+    }
+    forgotBtn.disabled = true;
+    try {
+      const r = await window.API.Auth.forgotPassword(id);
+      if (successEl) {
+        successEl.textContent = r.message || 'If that account exists, a reset link has been sent.';
+        successEl.hidden = false;
+      }
+    } catch (err) {
+      showError(window.API.errorMessage(err));
+    } finally {
+      forgotBtn.disabled = false;
+    }
   });
+
+  // Reset link from the email: /?resetToken=...
+  (function handleResetLink() {
+    const params = new URLSearchParams(location.search);
+    const token = params.get('resetToken');
+    if (!token) return;
+    params.delete('resetToken');
+    history.replaceState(null, '', location.pathname + (params.toString() ? '?' + params : '') + location.hash);
+
+    const wrap = document.createElement('div');
+    wrap.className = 'zbs-reset-overlay';
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,.55);padding:16px';
+    wrap.innerHTML = `
+      <form style="background:#fff;border-radius:14px;padding:22px;width:100%;max-width:380px;box-shadow:0 20px 50px rgba(0,0,0,.25)" novalidate>
+        <h3 style="margin:0 0 12px">Choose a new password</h3>
+        <label style="display:block;font-size:.85rem;margin-bottom:4px" for="zbsResetPw">New password (min 8 characters)</label>
+        <input id="zbsResetPw" type="password" autocomplete="new-password" minlength="8" required style="width:100%;padding:10px;margin-bottom:10px;border:1px solid #cbd5e1;border-radius:8px">
+        <label style="display:block;font-size:.85rem;margin-bottom:4px" for="zbsResetPw2">Confirm password</label>
+        <input id="zbsResetPw2" type="password" autocomplete="new-password" required style="width:100%;padding:10px;margin-bottom:10px;border:1px solid #cbd5e1;border-radius:8px">
+        <p class="zbs-reset-msg" role="alert" style="min-height:1.2em;font-size:.85rem;color:#dc2626;margin:0 0 10px"></p>
+        <div style="display:flex;gap:8px;justify-content:flex-end">
+          <button type="button" data-cancel style="padding:9px 14px;border-radius:8px;border:1px solid #cbd5e1;background:#fff">Cancel</button>
+          <button type="submit" style="padding:9px 14px;border-radius:8px;border:0;background:#1f7a3d;color:#fff">Reset password</button>
+        </div>
+      </form>`;
+    document.body.appendChild(wrap);
+    const form2 = wrap.querySelector('form');
+    const msg = wrap.querySelector('.zbs-reset-msg');
+    wrap.querySelector('[data-cancel]').addEventListener('click', () => wrap.remove());
+    form2.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const pw = wrap.querySelector('#zbsResetPw').value;
+      const pw2 = wrap.querySelector('#zbsResetPw2').value;
+      if (pw.length < 8) { msg.textContent = 'Password must be at least 8 characters.'; return; }
+      if (pw !== pw2) { msg.textContent = 'Passwords do not match.'; return; }
+      try {
+        await window.API.Auth.resetPassword(token, pw);
+        wrap.remove();
+        if (typeof showToast === 'function') showToast('✅ Password updated. Please sign in.');
+        if (typeof window.openLoginModal === 'function') window.openLoginModal();
+      } catch (err) {
+        msg.textContent = window.API.errorMessage(err, 'This reset link is invalid or has expired.');
+      }
+    });
+    setTimeout(() => wrap.querySelector('#zbsResetPw').focus(), 50);
+  })();
 
   try {
     const saved = localStorage.getItem('zbs_country');
@@ -5353,7 +5349,7 @@ document.addEventListener('click', (e) => {
   const btn = e.target.closest('[data-pay-amount]');
   if (!btn) return;
   e.preventDefault();
-  PaymentGateway.pay({
+  window.PaymentGateway.pay({
     hub:      btn.dataset.payHub    || 'ZBS',
     item:     btn.dataset.payItem   || btn.dataset.service || 'Purchase',
     amount:   parseFloat(btn.dataset.payAmount),

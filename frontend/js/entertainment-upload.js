@@ -8,18 +8,14 @@
 (function () {
   'use strict';
 
-  var MAX_FILE_BYTES = 500 * 1024 * 1024;
-  var ADMIN_KEY      = 'zbs-admin';
-  var DB_NAME        = 'zbs_entertainment';
-  var DB_STORE       = 'uploads';
-  var DB_VERSION     = 1;
+  // Must match the backend (MAX_UPLOAD_MB and the 'media' allowlist in middleware/upload.js).
+  var MAX_FILE_BYTES = 50 * 1024 * 1024;
+  var MEDIA_EXT      = ['jpg','jpeg','png','webp','mp4','webm','mp3','mpeg','m4a'];
   var ACCEPTED_TYPES = ['video/', 'audio/', 'image/'];
 
   var pendingFile  = null;
   var adminMode    = false;
   var uploading    = false;
-  var db           = null;
-  var memoryStore  = Object.create(null);
   var el           = {};
   var injectedCss  = false;
 
@@ -48,8 +44,16 @@
   function isAccepted(f){
     if (!f) return false;
     var t = f.type || '';
-    return ACCEPTED_TYPES.some(function(p){ return t.indexOf(p) === 0; });
+    var ext = (f.name.split('.').pop() || '').toLowerCase();
+    return MEDIA_EXT.indexOf(ext) !== -1 && ACCEPTED_TYPES.some(function(p){ return t.indexOf(p) === 0; });
   }
+  function kindFromUrl(u){
+    var ext = (String(u || '').split('?')[0].split('.').pop() || '').toLowerCase();
+    if (['mp4','webm','mpeg'].indexOf(ext) !== -1) return 'video';
+    if (['mp3','m4a'].indexOf(ext) !== -1) return 'audio';
+    return 'image';
+  }
+  function currentUser(){ return (window.API && window.API.getUser && window.API.getUser()) || null; }
 
   /* ---------- responsive CSS (injected once) ---------- */
   function injectCSS(){
@@ -129,10 +133,6 @@
         </div>\
         <form id="uploadForm" novalidate>\
           <div class="ent-up-body">\
-            <div class="ent-up-field" id="adminKeyGroup" hidden>\
-              <label for="uploadAdminKey">Admin Access Key *</label>\
-              <input type="password" id="uploadAdminKey" autocomplete="off" placeholder="Enter admin key">\
-            </div>\
             <div class="ent-up-row">\
               <div class="ent-up-field">\
                 <label for="uploadType">Category *</label>\
@@ -204,7 +204,6 @@
     el.iconEl      = document.getElementById('uploadIcon');
     el.modeBadge   = document.getElementById('uploadModeBadge');
     el.adminGroup  = document.getElementById('adminKeyGroup');
-    el.adminKey    = document.getElementById('uploadAdminKey');
     el.type        = document.getElementById('uploadType');
     el.titleInput  = document.getElementById('uploadTitleInput');
     el.artist      = document.getElementById('uploadArtist');
@@ -253,63 +252,16 @@
     node.className = 'ent-up-status' + (kind ? ' ' + kind : '');
   }
 
-  /* ---------- IndexedDB ---------- */
-  function openDB(){
-    return new Promise(function(res){
-      if (!('indexedDB' in window)) return res(null);
-      var req;
-      try { req = indexedDB.open(DB_NAME, DB_VERSION); }
-      catch(e){ return res(null); }
-      req.onupgradeneeded = function(){
-        var d = req.result;
-        if (!d.objectStoreNames.contains(DB_STORE))
-          d.createObjectStore(DB_STORE, { keyPath: 'id' });
-      };
-      req.onsuccess = function(){ res(req.result); };
-      req.onerror   = function(){ res(null); };
-      req.onblocked = function(){ res(null); };
-    });
-  }
-  function idbPut(rec){
-    if (!db){ memoryStore[rec.id] = rec; return Promise.resolve(); }
-    return new Promise(function(res, rej){
-      try{
-        var tx = db.transaction(DB_STORE, 'readwrite');
-        tx.objectStore(DB_STORE).put(rec);
-        tx.oncomplete = function(){ res(); };
-        tx.onerror    = function(){ rej(tx.error); };
-      }catch(e){ rej(e); }
-    });
-  }
-  function idbAll(){
-    if (!db) return Promise.resolve(Object.keys(memoryStore).map(function(k){ return memoryStore[k]; }));
-    return new Promise(function(res){
-      try{
-        var tx = db.transaction(DB_STORE, 'readonly');
-        var req = tx.objectStore(DB_STORE).getAll();
-        req.onsuccess = function(){ res(req.result || []); };
-        req.onerror   = function(){ res([]); };
-      }catch(e){ res([]); }
-    });
-  }
-  function idbDelete(id){
-    if (!db){ delete memoryStore[id]; return Promise.resolve(); }
-    return new Promise(function(res){
-      try{
-        var tx = db.transaction(DB_STORE, 'readwrite');
-        tx.objectStore(DB_STORE).delete(id);
-        tx.oncomplete = function(){ res(); };
-        tx.onerror    = function(){ res(); };
-      }catch(e){ res(); }
-    });
-  }
-
   /* ---------- open / close ---------- */
   function open(mode){
     injectCSS(); injectModal(); cacheEls();
-    adminMode = (mode === 'admin');
+    var u = currentUser();
+    if (!u || !window.API.requireLogin('🔒 Please sign in to upload content')) return;
+    // Admin uploads are published immediately; the server decides this from the
+    // account's role, so there is no client-side admin key.
+    adminMode = (mode === 'admin') && u.role === 'admin';
     resetForm();
-    if (el.adminGroup) el.adminGroup.hidden = !adminMode;
+    if (el.adminGroup) el.adminGroup.hidden = true;
     if (el.modeBadge)  el.modeBadge.hidden  = !adminMode;
     if (el.titleEl)    el.titleEl.textContent = adminMode ? 'Upload Content (Admin)' : 'Upload Content';
     if (el.iconEl)     el.iconEl.className = adminMode ? 'fas fa-lock' : 'fas fa-cloud-upload-alt';
@@ -341,7 +293,6 @@
       el.submitBtn.disabled = false;
       el.submitBtn.innerHTML = '<i class="fas fa-cloud-upload-alt"></i> Upload';
     }
-    if (el.adminKey) el.adminKey.value = '';
   }
 
   /* ---------- file handling ---------- */
@@ -349,7 +300,7 @@
   function handleFiles(list){
     if (!list || !list.length) return;
     var f = list[0];
-    if (!isAccepted(f)){ setStatus(el.status, 'Unsupported file type. Choose video, audio or image.', 'error'); return; }
+    if (!isAccepted(f)){ setStatus(el.status, 'Unsupported file. Allowed: ' + MEDIA_EXT.join(', ') + '.', 'error'); return; }
     if (f.size > MAX_FILE_BYTES){ setStatus(el.status, 'File is ' + humanSize(f.size) + '. Max ' + humanSize(MAX_FILE_BYTES) + '.', 'error'); return; }
     pendingFile = f;
     showFilePreview(f);
@@ -416,17 +367,6 @@
     if (el.progressBar) el.progressBar.style.width = p + '%';
     if (el.progressTx)  el.progressTx.textContent = Math.round(p) + '%';
   }
-  function simulateProgress(done){
-    if (el.progress) el.progress.hidden = false;
-    var pct = 0;
-    (function step(){
-      pct += Math.random() * 14 + 4;
-      if (pct >= 100){ setProgress(100); setTimeout(done, 220); return; }
-      setProgress(pct);
-      setTimeout(step, 110 + Math.random() * 70);
-    })();
-  }
-
   /* ---------- grid insert ---------- */
   function gridFor(type){
     return document.getElementById({ cartoons:'grid-cartoons', music:'grid-music', movies:'grid-movies' }[type] || '');
@@ -489,56 +429,42 @@
     var title = el.titleInput ? el.titleInput.value.trim() : '';
     if (!title){ setStatus(el.status, 'Please enter a title.', 'error'); el.titleInput && el.titleInput.focus(); return; }
     if (!pendingFile){ setStatus(el.status, 'Please choose a media file.', 'error'); return; }
-    if (adminMode){
-      var key = el.adminKey ? el.adminKey.value.trim() : '';
-      if (!key){ setStatus(el.status, 'Admin key is required.', 'error'); return; }
-      if (key !== ADMIN_KEY){ setStatus(el.status, 'Incorrect admin key.', 'error'); return; }
-    }
     if (el.rights && !el.rights.checked){ setStatus(el.status, 'Please confirm you own the rights to this content.', 'error'); return; }
+    if (!window.API || !window.API.isLoggedIn()){ setStatus(el.status, 'Please sign in to upload.', 'error'); return; }
 
     uploading = true;
     if (el.submitBtn){ el.submitBtn.disabled = true; el.submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Uploading…'; }
     setStatus(el.status, '');
+    if (el.progress) el.progress.hidden = false;
+    setProgress(0);
 
-    var post = {
-      id: uid(), type: type, kind: fileKind(pendingFile),
-      title: title,
-      artist: el.artist ? el.artist.value.trim() : '',
-      description: el.desc ? el.desc.value.trim() : '',
-      fileName: pendingFile.name, fileType: pendingFile.type, fileSize: pendingFile.size,
-      createdAt: Date.now(), admin: adminMode
-    };
+    var artist = el.artist ? el.artist.value.trim() : '';
+    var desc = el.desc ? el.desc.value.trim() : '';
+    var cover = el.cover && el.cover.files && el.cover.files[0];
+    var fields = { title: title, category: type, description: [artist && ('By ' + artist), desc].filter(Boolean).join(' — ') };
 
-    var coverP = readAsDataURL(el.cover && el.cover.files && el.cover.files[0]);
-    var fileP  = Promise.resolve(pendingFile).then(function(f){
-      return { blob: f.slice(0, f.size, f.type), url: URL.createObjectURL(f) };
-    });
-
-    Promise.all([fileP, coverP]).then(function(r){
-      var fRes = r[0], coverData = r[1];
-      post.mediaUrl = fRes.url;
-      post.blob     = fRes.blob;
-      if (coverData) post.coverUrl = coverData;
-
-      simulateProgress(function(){
-        persist(post).then(function(){
-          insertPost(post);
-          toast('Upload successful', 'success');
-          setStatus(el.status, 'Uploaded.', 'success');
-          setTimeout(close, 700);
-        }).catch(function(err){
-          console.warn('[upload] persist failed:', err);
-          insertPost(post);
-          toast('Uploaded (session only)', 'warn');
-          setTimeout(close, 900);
-        });
-      });
+    window.API.entertainment.upload(fields, pendingFile, cover || undefined, setProgress).then(function(r){
+      var item = r.item || {};
+      setProgress(100);
+      if (item.isApproved) insertPost(fromServer(item));
+      toast(r.message || 'Uploaded', 'success');
+      setStatus(el.status, r.message || 'Uploaded.', 'success');
+      setTimeout(close, item.isApproved ? 700 : 1800);
     }).catch(function(err){
       console.error('[upload] failed:', err);
       setStatus(el.status, 'Upload failed: ' + (err && err.message || 'unknown error'), 'error');
       uploading = false;
+      if (el.progress) el.progress.hidden = true;
       if (el.submitBtn){ el.submitBtn.disabled = false; el.submitBtn.innerHTML = '<i class="fas fa-cloud-upload-alt"></i> Upload'; }
     });
+  }
+  function fromServer(item){
+    var desc = item.description || '';
+    return {
+      id: item._id, type: item.category, kind: kindFromUrl(item.mediaUrl),
+      title: item.title, description: desc,
+      mediaUrl: window.API.fileUrl(item.mediaUrl), coverUrl: window.API.fileUrl(item.thumbnailUrl)
+    };
   }
   function readAsDataURL(file){
     if (!file) return Promise.resolve(null);
@@ -552,54 +478,32 @@
     });
   }
 
-  /* ---------- persistence ---------- */
-  function persist(post){
-    var rec = {
-      id: post.id, type: post.type, kind: post.kind,
-      title: post.title, artist: post.artist, description: post.description,
-      fileName: post.fileName, fileType: post.fileType, fileSize: post.fileSize,
-      createdAt: post.createdAt, admin: post.admin,
-      blob: post.blob, coverData: post.coverUrl || null
-    };
-    return idbPut(rec).catch(function(e){
-      console.warn('[upload] IDB put failed:', e);
-      memoryStore[rec.id] = rec;
-    });
-  }
+  /* ---------- load from the API (the backend is the source of truth) ---------- */
   function hydrate(){
-    return idbAll().then(function(recs){
-      if (!recs || !recs.length) return;
-      recs.sort(function(a,b){ return (a.createdAt||0) - (b.createdAt||0); }).forEach(function(rec){
-        if (!rec.blob) return;
-        if (document.querySelector('[data-post-id="'+rec.id+'"]')) return;
-        var url;
-        try { url = URL.createObjectURL(rec.blob); } catch(e){ return; }
-        insertPost({
-          id: rec.id, type: rec.type, kind: rec.kind,
-          title: rec.title, artist: rec.artist, description: rec.description,
-          mediaUrl: url, coverUrl: rec.coverData || ''
+    if (!window.API) return Promise.resolve();
+    return window.API.cache.through('entertainment_items', function(){ return window.API.entertainment.items(); })
+      .then(function(r){
+        (r.items || []).slice().reverse().forEach(function(item){
+          if (!gridFor(item.category)) return;
+          if (document.querySelector('[data-post-id="' + item._id + '"]')) return;
+          insertPost(fromServer(item));
         });
       });
-    });
   }
 
-  /* ---------- public list / remove / clear ---------- */
-  function listUploads(){ return idbAll(); }
+  /* ---------- public list / remove ---------- */
+  function listUploads(){ return window.API.entertainment.mine().then(function(r){ return r.items || []; }); }
   function removeUpload(id){
-    var card = document.querySelector('[data-post-id="'+id+'"]');
-    if (card && card.parentNode){
-      var grid = card.parentNode;
-      grid.removeChild(card);
-      if (grid.id){
-        var empty = document.getElementById(grid.id.replace('grid-', 'empty-'));
-        if (empty && !grid.querySelector('.ent-card')) empty.hidden = false;
+    return window.API.entertainment.remove(id).then(function(){
+      var card = document.querySelector('[data-post-id="'+id+'"]');
+      if (card && card.parentNode){
+        var grid = card.parentNode;
+        grid.removeChild(card);
+        if (grid.id){
+          var empty = document.getElementById(grid.id.replace('grid-', 'empty-'));
+          if (empty && !grid.querySelector('.ent-card')) empty.hidden = false;
+        }
       }
-    }
-    return idbDelete(id);
-  }
-  function clearUploads(){
-    return idbAll().then(function(recs){
-      return Promise.all(recs.map(function(r){ return removeUpload(r.id); }));
     });
   }
 
@@ -631,15 +535,12 @@
     if (!cacheEls()) return;
     wireDropZone();
     wireGlobal();
-    openDB().then(function(d){
-      db = d;
-      hydrate().catch(function(e){ console.warn('[upload] hydrate failed:', e); });
-    });
+    hydrate().catch(function(e){ console.warn('[entertainment] could not load items:', e && e.message); });
   }
 
   window.ZBSUpload = {
     open: open, close: close,
-    list: listUploads, remove: removeUpload, clear: clearUploads,
+    list: listUploads, remove: removeUpload, refresh: hydrate,
     _els: function(){ return el; }
   };
 

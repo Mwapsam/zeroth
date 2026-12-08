@@ -85,6 +85,21 @@ Uploaded files live in the `uploads` volume. Identity documents (vendor and ProH
 applications) are stored under `uploads/kyc`, which is never served publicly. Admins
 download them through the API. Paid library PDFs are only served through the download route.
 
+## Unfinished features
+
+These files are in the repo but `index.html` does not load them yet:
+
+| File | What's missing before it can be loaded |
+|---|---|
+| `frontend/js/bet-hub.js` | Has a paste error near the end (`window.B…etHub`). It declares a top-level `fmt` that clashes with `app.js`, and it settles bets in the browser from a localStorage balance. Betting must go through `/api/bets` like the hub in `app.js`. |
+| `frontend/js/chess-hub.js`, `chess-live-board.js` | They look for `#chessModal` and `#chessLiveBoardModal`, but the page has `#chessHubModal`. The chess wallet is a browser-only demo balance. |
+| `frontend/js/controller.js` | Opens and closes the same hubs `app.js` already handles, and calls `window.ZBSPayment`, which doesn't exist. |
+| `frontend/js/api-client.js`, `zbs-api/` | A separate prototype API. Loading `api-client.js` would replace `window.API` with a string and break every hub. |
+
+New UI code that takes a payment should call `PaymentGateway.pay({ item, amount, purpose, onSuccess })`
+from `payment-gateway.js`. It records the payment through the API, and `onSuccess` only runs once a
+payment is confirmed.
+
 ## Admin tasks (API only for now)
 
 There is no admin UI yet. Use an admin account's token with these endpoints:

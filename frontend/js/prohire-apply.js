@@ -251,7 +251,7 @@ function bindRateInput() {
 
     if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Submitting…'; }
 
-    /* Build payload (file contents stay in-memory; we store metadata + data URLs) */
+    /* Build payload; files are sent as multipart and stored privately on the server */
     var payload = {
       ref:        'ZBS-PH-' + Date.now().toString(36).toUpperCase(),
       submittedAt: new Date().toISOString(),
@@ -279,43 +279,33 @@ unit:         $('#paUnit').value,
       status:     'pending'
     };
 
-    /* Convert each file to a data URL so the record survives page reload */
-    var fileKeys = Object.keys(files).filter(function (k) { return !!files[k]; });
-    var converted = 0;
+    var fields = {
+      fullName: payload.fullName, phone: payload.phone, email: payload.email,
+      idNumber: payload.idNumber, gender: payload.gender, dob: payload.dob,
+      city: payload.city, address: payload.address, category: payload.category,
+      specialty: payload.specialty, years: payload.years, rate: payload.rate,
+      rateCurrency: payload.rateCurrency, unit: payload.unit, bio: payload.bio,
+      occasions: payload.occasions, capacity: payload.capacity === null ? undefined : payload.capacity
+    };
+    Object.keys(files).forEach(function (k) { if (files[k]) fields[k] = files[k]; });
 
-    function finish() {
-      /* Save to localStorage (trim large base64s to keep under ~2 MB) */
+    window.API.prohire.apply(fields).then(function (r) {
+      payload.ref = (r && r.reference) || payload.ref;
+      // Keep only a small receipt locally (no documents).
       try {
         var list = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-        list.push(payload);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
-      } catch (err) {
-        console.warn('[ProHire Apply] Could not persist to localStorage:', err);
-      }
-
+        list.push({ ref: payload.ref, submittedAt: payload.submittedAt, category: payload.category });
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(-20)));
+      } catch (err) { /* receipt only */ }
       showSuccess(payload);
+    }).catch(function (err) {
+      if (statusEl) {
+        statusEl.className = 'prohire-apply-status error';
+        statusEl.textContent = window.API.errorMessage(err, 'Could not submit the application.');
+        statusEl.hidden = false;
+      }
+    }).then(function () {
       if (btn) { btn.disabled = false; btn.innerHTML = '<i class="fas fa-paper-plane"></i> Submit Application'; }
-    }
-
-    if (!fileKeys.length) { finish(); return; }
-
-    fileKeys.forEach(function (key) {
-      var reader = new FileReader();
-      reader.onload = function () {
-        payload.files[key] = {
-          name: files[key].name,
-          size: files[key].size,
-          type: files[key].type,
-          data: reader.result
-        };
-        converted++;
-        if (converted === fileKeys.length) finish();
-      };
-      reader.onerror = function () {
-        converted++;
-        if (converted === fileKeys.length) finish();
-      };
-      reader.readAsDataURL(files[key]);
     });
   }
 
@@ -331,7 +321,7 @@ unit:         $('#paUnit').value,
         '<p>Thank you, <strong>' + esc(payload.fullName) + '</strong>. Your application has been received.</p>' +
         '<p>Reference number:</p>' +
         '<span class="ref-code">' + esc(payload.ref) + '</span>' +
-        '<p style="margin-top:14px">Our team will review it within <strong>2 business days</strong> and contact you at <strong>' + esc(payload.email) + '</strong>.</p>' +
+        '<p style="margin-top:14px">Our team will review it and contact you at <strong>' + esc(payload.email || payload.phone) + '</strong>.</p>' +
       '</div>';
 
     if (footer) {

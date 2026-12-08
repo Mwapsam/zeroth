@@ -101,45 +101,47 @@ const MarketHub = (() => {
 
         if (!window.API || !window.API.market) return fallback();
 
-        try {
-            const [shopsR, productsR, ordersR] = await Promise.all([
-                window.API.market.list({ type: 'shop' }),
-                window.API.market.list({ type: 'product' }),
-                window.API.market.list({ type: 'order' })
-            ]);
-            const shops    = Array.isArray(shopsR)    ? shopsR    : (shopsR.data    || shopsR.shops    || []);
-            const products = Array.isArray(productsR) ? productsR : (productsR.data || productsR.products || []);
-            const orders   = Array.isArray(ordersR)   ? ordersR   : (ordersR.data   || ordersR.orders   || []);
-            const cached   = fallback();
-
-            const db = {
-                users:    cached.users || [],
-                shops:    shops.map(normalizeShop),
-                products: products.map(normalizeProduct),
-                orders:   orders.map(normalizeOrder)
-            };
-            try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {}
-            return db;
-        } catch (err) {
-            console.warn('[MarketHub] backend unavailable, using local cache:', err.message);
-            return fallback();
+        const cached = fallback();
+        const pickList = (r, key) => Array.isArray(r) ? r : ((r && (r[key] || r.items || r.data)) || []);
+        const signedIn = window.API.Auth.isLoggedIn();
+        const [shopsR, productsR, ordersR] = await Promise.allSettled([
+            window.API.market.shops({ limit: 100 }),
+            window.API.market.products(),
+            signedIn ? window.API.market.orders() : Promise.resolve({ orders: [] })
+        ]);
+        if (shopsR.status === 'rejected' && productsR.status === 'rejected') {
+            console.warn('[MarketHub] backend unavailable, using local cache:', shopsR.reason && shopsR.reason.message);
+            state.offline = true;
+            return cached;
         }
+        state.offline = false;
+        const db = {
+            shops:    shopsR.status === 'fulfilled'    ? pickList(shopsR.value, 'shops').map(normalizeShop)          : (cached.shops || []),
+            products: productsR.status === 'fulfilled' ? pickList(productsR.value, 'products').map(normalizeProduct) : (cached.products || []),
+            orders:   ordersR.status === 'fulfilled'   ? pickList(ordersR.value, 'orders').map(normalizeOrder)       : (cached.orders || [])
+        };
+        // Read cache for offline display only.
+        try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {}
+        return db;
     }
 
     function saveDB(db) {
         try { localStorage.setItem(KEY, JSON.stringify(db)); } catch {}
     }
 
+    const refId = (v) => (v && typeof v === 'object' ? String(v._id || v.id || '') : String(v || ''));
+    const numOrNull = (v) => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+
     function normalizeShop(raw) {
         if (!raw || typeof raw !== 'object') return raw;
         return {
             id:          raw.id || raw._id || raw.shopId || ('sh_' + Math.random().toString(36).slice(2, 8)),
-            vendorId:    raw.vendorId || raw.vendor || '',
+            vendorId:    refId(raw.vendorId || raw.vendor),
             name:        raw.name || '',
             category:    raw.category || '',
-            address:     raw.address || '',
-            lat:         raw.lat != null ? Number(raw.lat) : null,
-            lng:         raw.lng != null ? Number(raw.lng) : null,
+            address:     raw.address || (raw.location && raw.location.address) || '',
+            lat:         numOrNull(raw.lat != null ? raw.lat : raw.location && raw.location.lat),
+            lng:         numOrNull(raw.lng != null ? raw.lng : raw.location && raw.location.lng),
             description: raw.description || '',
             createdAt:   raw.createdAt ? new Date(raw.createdAt).getTime() : Date.now()
         };
@@ -149,7 +151,7 @@ const MarketHub = (() => {
         if (!raw || typeof raw !== 'object') return raw;
         return {
             id:           raw.id || raw._id || raw.productId || ('p_' + Math.random().toString(36).slice(2, 8)),
-            shopId:       raw.shopId || raw.shop || '',
+            shopId:       refId(raw.shopId || raw.shop),
             name:         raw.name || raw.title || '',
             category:     raw.category || '',
             price:        Number(raw.price) || 0,
@@ -167,13 +169,15 @@ const MarketHub = (() => {
         if (!raw || typeof raw !== 'object') return raw;
         return {
             id:              raw.id || raw._id || raw.orderId || ('o_' + Math.random().toString(36).slice(2, 8)),
-            userId:          raw.userId || raw.user || '',
-            items:           Array.isArray(raw.items) ? raw.items : [],
+            userId:          refId(raw.userId || raw.user),
+            items:           (Array.isArray(raw.items) ? raw.items : []).map(i => Object.assign({}, i, {
+                                 subtotal: i.subtotal != null ? Number(i.subtotal) : (Number(i.price) || 0) * (Number(i.quantity) || 0)
+                             })),
             subtotal:        Number(raw.subtotal) || 0,
             deliveryFee:     Number(raw.deliveryFee) || 0,
             total:           Number(raw.total) || 0,
-            deliveryType:    raw.deliveryType || 'pickup',
-            deliveryAddress: raw.deliveryAddress || '',
+            deliveryType:    raw.deliveryType || (raw.delivery && raw.delivery.type) || 'pickup',
+            deliveryAddress: raw.deliveryAddress || (raw.delivery && raw.delivery.address) || '',
             paymentMethod:   raw.paymentMethod || 'cash',
             status:          raw.status || 'pending',
             createdAt:       raw.createdAt ? new Date(raw.createdAt).getTime() : Date.now()
@@ -182,13 +186,19 @@ const MarketHub = (() => {
 
     /* ============ VENDOR SESSION ============ */
     function getCurrentUser() {
-        try { return JSON.parse(localStorage.getItem(USER_KEY) || 'null'); }
-        catch { return null; }
+        const u = window.API && window.API.getUser();
+        if (!u || !window.API.Auth.isLoggedIn()) return null;
+        return {
+            id: String(u._id || u.id || ''),
+            name: u.fullName || u.name || '',
+            email: u.email || '',
+            // Admins can manage shops too.
+            role: (u.role === 'vendor' || u.role === 'admin') ? 'vendor' : u.role,
+            vendorRequest: u.vendorRequest || null
+        };
     }
-    function setCurrentUser(user) {
-        if (user) localStorage.setItem(USER_KEY, JSON.stringify(user));
-        else localStorage.removeItem(USER_KEY);
-    }
+    // Vendor accounts used to live in localStorage (with passwords): drop them.
+    try { localStorage.removeItem(USER_KEY); } catch {}
 
     /* ================================================================
        MODAL / SCROLL / FOCUS
@@ -630,21 +640,10 @@ const MarketHub = (() => {
                 unit:     String(fd.get('unit') || '').trim()
             };
 
-            // Optimistic cache update
-            Object.assign(product, patch);
-            saveDB(db);
-
-            // Backend
-            if (window.API && window.API.market) {
-                try {
-                    await window.API.market.update({
-                        type: 'product',
-                        id:   product.id,
-                        data: patch
-                    });
-                } catch (err) {
-                    console.warn('[MarketHub] backend update failed:', err.message);
-                }
+            try {
+                await window.API.market.updateProduct(product.id, patch);
+            } catch (err) {
+                return toast('❌ ' + window.API.errorMessage(err, 'Could not update the product.'));
             }
 
             toast('✅ Product updated');
@@ -692,20 +691,10 @@ const MarketHub = (() => {
 
         if (!confirm(`Delete "${product.name}"? This cannot be undone.`)) return;
 
-        // Optimistic remove
-        db.products.splice(idx, 1);
-        saveDB(db);
-
-        // Backend
-        if (window.API && window.API.market) {
-            try {
-                await window.API.market.remove({
-                    type: 'product',
-                    id:   productId
-                });
-            } catch (err) {
-                console.warn('[MarketHub] backend delete failed:', err.message);
-            }
+        try {
+            await window.API.market.removeProduct(productId);
+        } catch (err) {
+            return toast('❌ ' + window.API.errorMessage(err, 'Could not delete the product.'));
         }
 
         toast('🗑️ Product deleted');
@@ -911,14 +900,14 @@ const MarketHub = (() => {
 
         const isRegister = mode === 'register';
 
-        if (title) title.textContent = isRegister ? 'Vendor Register' : 'Vendor Login';
+        if (title) title.textContent = isRegister ? 'Apply to Sell' : 'Vendor Sign In';
         if (loginFields)    loginFields.hidden    = isRegister;
         if (registerFields) registerFields.hidden = !isRegister;
 
-        if (submitText) submitText.textContent = isRegister ? 'Register' : 'Login';
+        if (submitText) submitText.textContent = isRegister ? 'Submit Application' : 'Sign In';
         if (toggle) toggle.textContent = isRegister
-            ? 'Already have an account? Login'
-            : 'Need an account? Register';
+            ? 'Already approved? Sign in'
+            : 'Want to sell? Apply';
     }
 
     /* ================================================================
@@ -947,7 +936,7 @@ const MarketHub = (() => {
                 if (img) img.src = rd.result;
                 if (ph)  ph.hidden = true;
                 if (pv)  pv.hidden = false;
-                state.uploadedDocs[key] = { dataUrl: rd.result, name: f.name };
+                state.uploadedDocs[key] = { file: f, name: f.name };
             };
             rd.readAsDataURL(f);
         });
@@ -992,130 +981,92 @@ const MarketHub = (() => {
     async function submitVendorAuth(e) {
         e.preventDefault();
         const statusEl = $('#marketAuthStatus');
-        const fail = (msg) => {
+        const show = (msg, kind) => {
             if (statusEl) {
                 statusEl.textContent = msg;
-                statusEl.className = 'market-status err';
+                statusEl.className = 'market-status ' + (kind || 'err');
                 statusEl.hidden = false;
-            } else toast('❌ ' + msg);
+            } else toast((kind === 'ok' ? '✅ ' : '❌ ') + msg);
         };
+        const fail = (msg) => show(msg, 'err');
+        const submitBtn = e.target.querySelector('button[type="submit"]');
+        const busy = (on) => { if (submitBtn) submitBtn.disabled = on; };
 
         if (state.authMode === 'login') {
-            const email    = $('#marketAuthEmail')?.value.trim().toLowerCase();
-            const password = $('#marketAuthPassword')?.value;
-            if (!email || !password) return fail('Fill in email and password');
-
-            const db   = await loadDB();
-            const user = (db.users || []).find(u => u.email === email && u.password === password);
-            if (!user) return fail('Invalid credentials');
-
-            setCurrentUser(user);
-            toast(`✅ Welcome back, ${user.name}!`);
+            // Vendors sign in with their normal ZBS account.
+            const identifier = $('#marketAuthEmail')?.value.trim();
+            const password   = $('#marketAuthPassword')?.value;
+            if (!identifier || !password) return fail('Fill in email (or phone) and password');
+            busy(true);
+            try {
+                await window.API.Auth.login(identifier, password);
+            } catch (err) {
+                busy(false);
+                return fail(window.API.errorMessage(err, 'Sign-in failed'));
+            }
+            busy(false);
+            const user = getCurrentUser();
+            toast(`✅ Welcome back${user && user.name ? ', ' + user.name : ''}!`);
             closeVendorAuth();
             await renderVendorPanel();
             return;
         }
 
-        /* -------- REGISTER -------- */
-        const name      = $('#marketAuthName')?.value.trim();
-        const email     = $('#marketAuthRegEmail')?.value.trim().toLowerCase();
-        const password  = $('#marketAuthRegPassword')?.value;
-        const confirm   = $('#marketAuthConfirmPassword')?.value;
+        /* -------- APPLY TO BECOME A VENDOR -------- */
+        if (!window.API.Auth.isLoggedIn()) {
+            return fail('Sign in to your ZBS account first (or create one), then submit this application.');
+        }
+        const v = (sel) => ($(sel)?.value || '').trim();
+        const fields = {
+            businessName:    v('#mvBusinessName'),
+            category:        v('#mvCategory'),
+            businessAddress: v('#mvBusinessAddress'),
+            businessPhone:   v('#mvBusinessPhone'),
+            businessEmail:   v('#mvBusinessEmail'),
+            lat:             parseFloat(v('#mvShopLat')),
+            lng:             parseFloat(v('#mvShopLng')),
+            description:     v('#mvShopDesc'),
+            kinName:         v('#mvKinName'),
+            kinPhone:        v('#mvKinPhone'),
+            kinAddress:      v('#mvKinAddress'),
+            kinRelationship: v('#mvKinRelationship'),
+            payoutMethod:    v('#mvPayoutMethod'),
+            payoutNumber:    v('#mvPayoutNumber'),
+            commission:      Number(v('#mvCommission')) || 10
+        };
 
-        const businessName    = $('#mvBusinessName')?.value.trim();
-        const category        = $('#mvCategory')?.value;
-        const businessAddress = $('#mvBusinessAddress')?.value.trim();
-        const businessPhone   = $('#mvBusinessPhone')?.value.trim();
-        const businessEmail   = $('#mvBusinessEmail')?.value.trim();
-        const lat             = parseFloat($('#mvShopLat')?.value);
-        const lng             = parseFloat($('#mvShopLng')?.value);
-        const description     = $('#mvShopDesc')?.value.trim();
-
-        const kinName  = $('#mvKinName')?.value.trim();
-        const kinPhone = $('#mvKinPhone')?.value.trim();
-        const kinAddr  = $('#mvKinAddress')?.value.trim();
-        const kinRel   = $('#mvKinRelationship')?.value;
-
-        const payoutMethod = $('#mvPayoutMethod')?.value;
-        const payoutNumber = $('#mvPayoutNumber')?.value.trim();
-        const commission   = Number($('#mvCommission')?.value) || 10;
-
-        if (!name || !email || !password) return fail('Account credentials are required');
-        if (password.length < 6) return fail('Password must be at least 6 characters');
-        if (password !== confirm) return fail('Passwords do not match');
-        if (!businessName || !category || !businessAddress || !businessPhone)
+        if (!fields.businessName || !fields.category || !fields.businessAddress || !fields.businessPhone)
             return fail('Business information is required');
-        if (!lat || !lng) return fail('Latitude and longitude are required (use "Use My Location")');
-        if (!kinName || !kinPhone || !kinAddr) return fail('Next of kin details are required');
-        if (!payoutMethod || !payoutNumber) return fail('Payout details are required');
+        if (!Number.isFinite(fields.lat) || !Number.isFinite(fields.lng))
+            return fail('Latitude and longitude are required (use "Use My Location")');
+        if (!fields.kinName || !fields.kinPhone || !fields.kinAddress) return fail('Next of kin details are required');
+        if (!fields.payoutMethod || !fields.payoutNumber) return fail('Payout details are required');
         if (!state.uploadedDocs.passport || !state.uploadedDocs.nrc || !state.uploadedDocs.selfie)
             return fail('Passport photo, NRC and selfie-with-ID are mandatory');
         if (!$('#mvAgreeTerms')?.checked) return fail('You must accept the terms');
 
-        const db = await loadDB();
-        db.users = db.users || [];
-        if (db.users.find(u => u.email === email)) return fail('Email already registered');
+        Object.keys(state.uploadedDocs).forEach(k => { fields[k] = state.uploadedDocs[k].file; });
 
-        const user = {
-            id:        'u_' + Date.now().toString(36),
-            name, email, password,
-            role:      'vendor',
-            businessName,
-            category,
-            businessAddress,
-            businessPhone,
-            businessEmail,
-            lat, lng,
-            description,
-            documents:  { ...state.uploadedDocs },
-            nextOfKin:  { name: kinName, phone: kinPhone, address: kinAddr, relationship: kinRel },
-            payout:     { method: payoutMethod, number: payoutNumber },
-            commission,
-            verified:   false,
-            createdAt:  Date.now()
-        };
-        db.users.push(user);
-        saveDB(db);
-        setCurrentUser(user);
-
-        // Auto-create the vendor's first shop
-        const shop = {
-            id:          'sh_' + Date.now().toString(36),
-            vendorId:    user.id,
-            name:        businessName,
-            category,
-            address:     businessAddress,
-            lat, lng,
-            description,
-            createdAt:   Date.now()
-        };
-
-        if (window.API && window.API.market) {
-            try {
-                const saved = await window.API.market.create({ type: 'shop', ...shop });
-                if (saved && (saved.id || saved._id)) shop.id = saved.id || saved._id;
-            } catch (err) {
-                console.warn('[MarketHub] server save failed:', err.message);
-            }
+        busy(true);
+        show('Submitting your application…', 'info');
+        try {
+            await window.API.market.vendorRegister(fields);
+            await window.API.Auth.me().catch(() => null);
+        } catch (err) {
+            busy(false);
+            return fail(window.API.errorMessage(err, 'Could not submit the application.'));
         }
-
-        const db2 = await loadDB();
-        db2.users = db2.users || [];
-        if (!db2.users.find(u => u.email === email)) db2.users.push(user);
-        db2.shops = db2.shops || [];
-        db2.shops.push(shop);
-        saveDB(db2);
-
-        toast(`✅ Welcome, ${businessName}!`);
+        busy(false);
+        toast('✅ Application submitted. An admin will review your documents; your first shop is created on approval.');
         closeVendorAuth();
         await renderVendorPanel();
-        await renderShops();
     }
 
-    function logoutVendor() {
-        setCurrentUser(null);
-        toast('👋 Logged out');
-        renderVendorPanel();
+    async function logoutVendor() {
+        await window.API.Auth.logout();
+        toast('👋 Signed out');
+        await renderVendorPanel();
+        await renderOrders();
     }
 
     /* ================================================================
@@ -1124,11 +1075,27 @@ const MarketHub = (() => {
     async function renderVendorPanel() {
         const auth = $('#marketVendorAuth');
         const dash = $('#marketVendorDashboard');
-        const user = getCurrentUser();
+        let user = getCurrentUser();
 
+        if (user && user.role !== 'vendor' && window.API.Auth.isLoggedIn()) {
+            // Pick up an approval that happened since the last sign-in.
+            await window.API.Auth.me().catch(() => null);
+            user = getCurrentUser();
+        }
         if (!user || user.role !== 'vendor') {
             auth?.removeAttribute('hidden');
             dash?.setAttribute('hidden', '');
+            const card = auth && auth.querySelector('.market-vendor-login-card p');
+            const vr = user && user.vendorRequest;
+            if (card) {
+                card.textContent = !user
+                    ? 'Sign in with your ZBS account, then apply (with identity verification) to start selling.'
+                    : vr && vr.status === 'pending'
+                        ? `Your vendor application for "${vr.businessName}" is under review. You can sell once an admin approves it.`
+                        : vr && vr.status === 'rejected'
+                            ? 'Your last vendor application was not approved. You can apply again.'
+                            : 'Apply (with identity verification) to start selling on the market.';
+            }
             return;
         }
         auth?.setAttribute('hidden', '');
@@ -1189,18 +1156,11 @@ const MarketHub = (() => {
         }
         if (!confirm('Delete this shop and all its products?')) return;
 
-        if (window.API && window.API.market) {
-            try {
-                await window.API.market.remove({ type: 'shop', id: shopId });
-            } catch (err) {
-                console.warn('[MarketHub] server delete failed:', err.message);
-            }
+        try {
+            await window.API.market.removeShop(shopId);
+        } catch (err) {
+            return toast('❌ ' + window.API.errorMessage(err, 'Could not delete the shop.'));
         }
-
-        const db2 = await loadDB();
-        db2.shops    = (db2.shops    || []).filter(s => s.id !== shopId);
-        db2.products = (db2.products || []).filter(p => p.shopId !== shopId);
-        saveDB(db2);
         toast('🗑️ Shop deleted');
         await renderVendorPanel();
         await renderShops();
@@ -1215,18 +1175,15 @@ const MarketHub = (() => {
         if (!user || user.role !== 'vendor') return toast('❌ Login as vendor first');
 
         const shop = {
-            id:          'sh_' + Date.now().toString(36),
-            vendorId:    user.id,
             name:        $('#marketShopName').value.trim(),
             category:    $('#marketShopFormCategory').value,
             address:     $('#marketShopAddress').value.trim(),
             lat:         parseFloat($('#marketShopLat').value),
             lng:         parseFloat($('#marketShopLng').value),
-            description: $('#marketShopDesc').value.trim(),
-            createdAt:   Date.now()
+            description: $('#marketShopDesc').value.trim()
         };
 
-        if (!shop.name || !shop.category || !shop.address || !shop.lat || !shop.lng) {
+        if (!shop.name || !shop.category || !shop.address || !Number.isFinite(shop.lat) || !Number.isFinite(shop.lng)) {
             return toast('❌ Please fill all required fields');
         }
 
@@ -1236,19 +1193,15 @@ const MarketHub = (() => {
             submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Creating…';
         }
 
-        if (window.API && window.API.market) {
-            try {
-                const saved = await window.API.market.create({ type: 'shop', ...shop });
-                if (saved && (saved.id || saved._id)) shop.id = saved.id || saved._id;
-            } catch (err) {
-                console.warn('[MarketHub] server save failed:', err.message);
+        try {
+            await window.API.market.createShop(shop);
+        } catch (err) {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="fas fa-plus"></i> Create Shop';
             }
+            return toast('❌ ' + window.API.errorMessage(err, 'Could not create the shop.'));
         }
-
-        const db = await loadDB();
-        db.shops = db.shops || [];
-        db.shops.push(shop);
-        saveDB(db);
 
         toast(`✅ Shop "${shop.name}" created!`);
         e.target.reset();
@@ -1298,14 +1251,12 @@ const MarketHub = (() => {
         if (!user || user.role !== 'vendor') return toast('❌ Login as vendor first');
 
         const product = {
-            id:        'p_' + Date.now().toString(36),
             shopId:    $('#marketProductShop').value,
             name:      $('#marketProductName').value.trim(),
             category:  $('#marketProductCategory').value.trim(),
             price:     parseFloat($('#marketProductPrice').value),
             stock:     parseInt($('#marketProductStock').value) || 0,
-            unit:      $('#marketProductUnit').value.trim(),
-            createdAt: Date.now()
+            unit:      $('#marketProductUnit').value.trim()
         };
 
         if (!product.shopId || !product.name || !(product.price >= 0) || product.stock < 0) {
@@ -1318,19 +1269,16 @@ const MarketHub = (() => {
             submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Adding…';
         }
 
-        if (window.API && window.API.market) {
-            try {
-                const saved = await window.API.market.create({ type: 'product', ...product });
-                if (saved && (saved.id || saved._id)) product.id = saved.id || saved._id;
-            } catch (err) {
-                console.warn('[MarketHub] server save failed:', err.message);
+        try {
+            await window.API.market.createProduct(product);
+        } catch (err) {
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = '<i class="fas fa-plus"></i> Add Product';
             }
+            return toast('❌ ' + window.API.errorMessage(err, 'Could not add the product.'));
         }
-
         const db = await loadDB();
-        db.products = db.products || [];
-        db.products.push(product);
-        saveDB(db);
 
         toast(`✅ Product "${product.name}" added!`);
         e.target.reset();
@@ -1387,68 +1335,54 @@ const MarketHub = (() => {
        PLACE ORDER
        ================================================================ */
     async function placeOrder() {
-        const user = getCurrentUser();
         const cart = getCart();
-
-        if (!user) return toast('❌ Please login first');
         if (cart.length === 0) return toast('❌ Cart is empty');
+        if (!window.API.requireLogin('🔒 Please sign in to place an order')) return;
 
-        const { subtotal, fee, total } = cartTotal();
-        const order = {
-            id: 'o_' + Date.now().toString(36),
-            userId: user.id,
-            items: cart.map(i => ({
-                productId: i.productId,
-                name: i.name,
-                price: i.price,
-                quantity: i.quantity,
-                subtotal: i.price * i.quantity
-            })),
-            subtotal,
-            deliveryFee: fee,
-            total,
-            deliveryType: state.deliveryType,
-            deliveryAddress: $('#marketDeliveryAddress')?.value.trim() || '',
-            paymentMethod:   $('#marketPaymentMethod')?.value || 'cash',
-            status: 'pending',
-            createdAt: Date.now()
-        };
+        const { fee } = cartTotal();
+        const deliveryAddress = $('#marketDeliveryAddress')?.value.trim() || '';
+        const paymentMethod = $('#marketPaymentMethod')?.value || 'cash';
+        if (state.deliveryType === 'delivery' && !deliveryAddress) return toast('❌ Enter a delivery address');
 
         const btn = document.querySelector('[data-action="marketPlaceOrder"]');
         if (btn) {
             btn.disabled = true;
             btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Placing order…';
         }
-
-        if (window.API && window.API.market) {
-            try {
-                const saved = await window.API.market.create({ type: 'order', ...order });
-                if (saved && (saved.id || saved._id)) order.id = saved.id || saved._id;
-            } catch (err) {
-                console.warn('[MarketHub] server save failed:', err.message);
+        const restore = () => {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-check"></i> Place Order';
             }
+        };
+
+        let saved;
+        try {
+            // Prices, totals and stock are checked by the server.
+            saved = await window.API.market.order(
+                cart.map(i => ({ item: i.productId, quantity: i.quantity })),
+                paymentMethod,
+                {
+                    type: 'market',
+                    deliveryFee: state.deliveryType === 'delivery' ? fee : 0,
+                    delivery: { type: state.deliveryType, address: deliveryAddress }
+                }
+            );
+        } catch (err) {
+            restore();
+            return toast('❌ ' + window.API.errorMessage(err, 'Could not place the order.'));
         }
 
-        const db = await loadDB();
-        db.orders = db.orders || [];
-        db.orders.push(order);
-
-        cart.forEach(item => {
-            const p = (db.products || []).find(x => x.id === item.productId);
-            if (p) p.stock = Math.max(0, p.stock - item.quantity);
-        });
-
-        saveDB(db);
         saveCart([]);
-        toast(`✅ Order placed! Total ${money(total)}`);
+        const total = saved && saved.order ? saved.order.total : cartTotal().total;
+        toast(paymentMethod === 'wallet'
+            ? `✅ Order confirmed and paid from your wallet: ${money(total)}`
+            : `✅ Order placed: ${money(total)}. The vendor will contact you about payment.`);
+        if (paymentMethod === 'wallet' && window.wallet && window.wallet.sync) window.wallet.sync();
         renderCart();
         await renderOrders();
         await renderShops();
-
-        if (btn) {
-            btn.disabled = false;
-            btn.innerHTML = '<i class="fas fa-check"></i> Place Order';
-        }
+        restore();
     }
 
     async function renderOrders() {
@@ -1458,7 +1392,8 @@ const MarketHub = (() => {
         if (!list) return;
 
         const db     = await loadDB();
-        const orders = user ? (db.orders || []).filter(o => o.userId === user.id) : [];
+        // /market/orders/mine already returns only this account's orders.
+        const orders = user ? (db.orders || []) : [];
 
         const count = $('#marketOrdersCount');
         if (count) count.textContent = orders.length;
@@ -1470,11 +1405,11 @@ const MarketHub = (() => {
         }
         empty?.classList.remove('show');
 
-        list.innerHTML = orders.slice().reverse().map(o => `
+        list.innerHTML = orders.map(o => `
             <div class="market-order-card">
                 <div class="market-order-header">
-                    <span>Order ${o.id}</span>
-                    <span class="market-order-status ${o.status}">${o.status}</span>
+                    <span>Order ${escapeHtml(String(o.id).slice(-8))}</span>
+                    <span class="market-order-status ${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>
                 </div>
                 <div class="market-order-items">
                     ${(o.items || []).map(i =>

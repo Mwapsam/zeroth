@@ -7,9 +7,8 @@
    • Capture-phase delegated listener prevents later scripts
      (global-actions.js, enhancements.js) from stealing
      [data-action="openAdvertHub"] / [data-action="closeAdvertHub"].
-   • Stores ads in localStorage under ZBS_ADVERTS_KEY.
+   • Ads come from /api/adverts (browse) and /api/adverts/my (my ads).
    • Renders into #advertHubGrid (Browse) and #advertHubMyAds (My Ads).
-   • Paid tiers (Silver/Gold) route through the unified PaymentGateway.
    ================================================================ */
 (function () {
     'use strict';
@@ -18,9 +17,8 @@
        Configuration
        ------------------------------------------------------------ */
     const ZBS_ADVERTS_KEY = 'zbs_adverts_v1';
-    const TIER_DAYS  = { free: 7, silver: 30, gold: 90 };
+    const TIER_DAYS = { free: 7, silver: 30, gold: 90 };
     const TIER_LABEL = { free: 'Free', silver: 'Silver', gold: 'Gold' };
-    const TIER_PRICE = { free: 0, silver: 150, gold: 450 };   // ZMW
 
     /* ------------------------------------------------------------
        Utilities
@@ -55,63 +53,52 @@
 
     function timeAgo(ts) {
         const diff = Math.floor((Date.now() - Number(ts || 0)) / 1000);
-        if (diff < 60)    return 'just now';
-        if (diff < 3600)  return Math.floor(diff / 60) + 'm ago';
+        if (diff < 60) return 'just now';
+        if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
         if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
         const d = Math.floor(diff / 86400);
         return d + 'd ago';
     }
 
     /* ------------------------------------------------------------
-       Storage layer
+       Data layer — the API is the source of truth
        ------------------------------------------------------------ */
-    function loadAds() {
+    try { localStorage.removeItem(ZBS_ADVERTS_KEY); } catch (_) { /* old local-only store */ }
+    const adState = { browse: [], mine: [], stats: null };
+
+    function normalizeAd(a) {
+        return {
+            id: String(a._id || a.id),
+            title: a.title || '',
+            category: a.category || 'other',
+            description: a.description || '',
+            price: a.price,
+            contact: a.contact || '',
+            location: a.location || '',
+            image: a.imageUrl ? (window.API ? window.API.fileUrl(a.imageUrl) : a.imageUrl) : '',
+            tier: a.tier || 'free',
+            status: (a.status === 'active' && a.expiresAt && new Date(a.expiresAt) < new Date()) ? 'expired' : (a.status || 'active'),
+            views: a.views || 0,
+            createdAt: a.createdAt ? new Date(a.createdAt).getTime() : Date.now()
+        };
+    }
+
+    async function fetchAds() {
         try {
-            const raw = localStorage.getItem(ZBS_ADVERTS_KEY);
-            const arr = raw ? JSON.parse(raw) : [];
-            return Array.isArray(arr) ? arr : [];
-        } catch (_) {
-            return [];
+            const r = await window.API.adverts.list();
+            adState.browse = (r.items || []).map(normalizeAd);
+        } catch (err) {
+            console.warn('[advert-hub] could not load adverts:', err.message);
         }
-    }
-
-    function saveAds(ads) {
-        try {
-            localStorage.setItem(ZBS_ADVERTS_KEY, JSON.stringify(ads));
-        } catch (_) { /* quota */ }
-    }
-
-    function addAd(ad) {
-        const list = loadAds();
-        list.unshift(ad);
-        saveAds(list);
-        return ad;
-    }
-
-    function updateAd(id, patch) {
-        const list = loadAds();
-        const idx  = list.findIndex(a => a.id === id);
-        if (idx === -1) return null;
-        list[idx] = Object.assign({}, list[idx], patch);
-        saveAds(list);
-        return list[idx];
-    }
-
-    function removeAd(id) {
-        saveAds(loadAds().filter(a => a.id !== id));
-    }
-
-    function expireIfNeeded(ads) {
-        const now = Date.now();
-        let changed = false;
-        ads.forEach(a => {
-            if (a.status === 'active' && a.expiresAt && Number(a.expiresAt) < now) {
-                a.status = 'expired';
-                changed = true;
-            }
-        });
-        if (changed) saveAds(ads);
-        return ads;
+        adState.mine = [];
+        adState.stats = null;
+        if (window.API.Auth.isLoggedIn()) {
+            try {
+                const m = await window.API.adverts.mine();
+                adState.mine = (m.items || []).map(normalizeAd);
+                adState.stats = m.stats || null;
+            } catch (err) { /* signed-out or offline */ }
+        }
     }
 
     /* ------------------------------------------------------------
@@ -133,6 +120,7 @@
             modal.classList.add('active');
             modal.setAttribute('aria-hidden', 'false');
             document.body.style.overflow = 'hidden';
+            /* Refresh views whenever the hub is opened */
             refreshAllViews();
             const c = modal.querySelector('.window-close-btn');
             if (c) c.focus();
@@ -173,6 +161,7 @@
             }
         }, true);
 
+        /* Esc key */
         document.addEventListener('keydown', function (e) {
             if (e.key === 'Escape' && isOpen()) closeHub(e);
         });
@@ -190,8 +179,9 @@
                 p.classList.toggle('active', p.dataset.advPanel === target);
             });
 
-            if (target === 'browse') renderBrowseGrid();
-            if (target === 'myads')  renderMyAds();
+            /* Lazy render each tab on activation */
+            if (target === 'browse')  renderBrowseGrid();
+            if (target === 'myads')   renderMyAds();
         }
 
         modal.addEventListener('click', function (e) {
@@ -213,7 +203,7 @@
         });
 
         /* ============================================================
-           Toast helper
+           Toast helper (safe if #advert-hub-toast absent)
            ============================================================ */
         function hubToast(msg, kind) {
             const el = document.getElementById('advert-hub-toast');
@@ -264,11 +254,12 @@
             }
 
             function clearImage() {
+                window.__advertFile = null;
                 input.value = '';
                 if (dataInput) dataInput.value = '';
-                if (urlInput)  urlInput.value  = '';
+                if (urlInput) urlInput.value = '';
                 if (previewImg) previewImg.removeAttribute('src');
-                if (preview)     preview.hidden = true;
+                if (preview) preview.hidden = true;
                 if (placeholder) placeholder.hidden = false;
             }
 
@@ -282,6 +273,7 @@
                     flashStatus('Image must be 5 MB or smaller.', 'error');
                     return;
                 }
+                window.__advertFile = file;
                 const reader = new FileReader();
                 reader.onload = function (ev) {
                     const src = ev.target.result;
@@ -339,7 +331,7 @@
                     const url = urlInput.value.trim();
                     if (url) {
                         if (dataInput) dataInput.value = '';
-                        if (input)     input.value     = '';
+                        if (input) input.value = '';
                         showPreview(url);
                     }
                 });
@@ -421,7 +413,7 @@
 
         function renderBrowseGrid() {
             if (!browseGrid) return;
-            const ads = expireIfNeeded(loadAds()).filter(a => a.status === 'active');
+            const ads = adState.browse.filter(a => a.status === 'active');
             const filters = getActiveFilters();
             const filtered = ads.filter(a => adMatches(a, filters));
 
@@ -435,6 +427,7 @@
             browseGrid.innerHTML = filtered.map(adCardHtml).join('');
         }
 
+        /* Live filters */
         if (searchInput) searchInput.addEventListener('input', renderBrowseGrid);
         if (categorySel) categorySel.addEventListener('change', renderBrowseGrid);
 
@@ -484,8 +477,9 @@
 
         function renderMyAds() {
             if (!myAdsList) return;
-            const all = expireIfNeeded(loadAds());
+            const all = adState.mine;
 
+            /* stats */
             if (statActive)  statActive.textContent  = all.filter(a => a.status === 'active').length;
             if (statPending) statPending.textContent = all.filter(a => a.status === 'pending').length;
             if (statExpired) statExpired.textContent = all.filter(a => a.status === 'expired').length;
@@ -511,10 +505,14 @@
             const id = btn.dataset.adId;
             if (!id) return;
             if (!confirm('Delete this ad?')) return;
-            removeAd(id);
-            renderMyAds();
-            renderBrowseGrid();
-            hubToast('Ad deleted', 'info');
+            btn.disabled = true;
+            window.API.adverts.remove(id).then(function () {
+                hubToast('Ad deleted', 'info');
+                return refreshAllViews();
+            }).catch(function (err) {
+                btn.disabled = false;
+                hubToast(window.API.errorMessage(err, 'Could not delete the ad'), 'error');
+            });
         });
 
         /* ============================================================
@@ -536,74 +534,6 @@
             }
             const u = document.getElementById('advImageUrl');
             return u ? u.value.trim() : '';
-        }
-
-        function resetFormUI() {
-            form.reset();
-            const input  = document.getElementById('advImageInput');
-            const dataIx = document.getElementById('advImageData');
-            const prev   = document.getElementById('advImagePreview');
-            const ph     = document.getElementById('advImagePlaceholder');
-            const pimg   = document.getElementById('advImagePreviewImg');
-            if (input)  input.value = '';
-            if (dataIx) dataIx.value = '';
-            if (pimg)   pimg.removeAttribute('src');
-            if (prev)   prev.hidden = true;
-            if (ph)     ph.hidden = false;
-        }
-
-        /* ---------- Persist the ad (used by both free + paid paths) ---------- */
-        function saveAdRecord(adData, paymentRef, tier) {
-            const now  = Date.now();
-            const days = TIER_DAYS[tier] || TIER_DAYS.free;
-
-            const ad = {
-                id:          uid(),
-                title:       adData.title,
-                category:    adData.category,
-                description: adData.description,
-                price:       adData.price,
-                contact:     adData.contact,
-                location:    adData.location,
-                image:       adData.image,
-                tier:        tier,
-                status:      'active',
-                views:       0,
-                createdAt:   now,
-                expiresAt:   now + days * 24 * 60 * 60 * 1000,
-                paymentRef:  paymentRef || null
-            };
-
-            addAd(ad);
-            renderBrowseGrid();
-            renderMyAds();
-            return ad;
-        }
-
-        /* ---------- Create a pending ad BEFORE payment (paid tiers) -------- */
-        function createPendingAd(adData, tier) {
-            const now  = Date.now();
-            const days = TIER_DAYS[tier] || TIER_DAYS.free;
-
-            const ad = {
-                id:          uid(),
-                title:       adData.title,
-                category:    adData.category,
-                description: adData.description,
-                price:       adData.price,
-                contact:     adData.contact,
-                location:    adData.location,
-                image:       adData.image,
-                tier:        tier,
-                status:      'pending',
-                views:       0,
-                createdAt:   now,
-                expiresAt:   now + days * 24 * 60 * 60 * 1000,
-                paymentRef:  null
-            };
-
-            addAd(ad);
-            return ad;
         }
 
         if (form) {
@@ -628,97 +558,65 @@
                     return;
                 }
 
-                const tier      = TIER_DAYS[data.tier] ? data.tier : 'free';
-                const tierPrice = TIER_PRICE[tier] || 0;
+                if (!window.API.requireLogin('🔒 Please sign in to post an ad')) return;
+                showStatus('Submitting…', 'info');
+                const tier = TIER_DAYS[data.tier] ? data.tier : 'free';
+                const submitBtn = form.querySelector('button[type="submit"]');
+                if (submitBtn) submitBtn.disabled = true;
 
-                /* ============================================================
-                   FREE TIER — save + go live immediately
-                   ============================================================ */
-                if (tierPrice === 0) {
-                    saveAdRecord(data, null, tier);
-                    showStatus('✓ Your ad is live!', 'success');
-                    resetFormUI();
+                const file = window.__advertFile || null;
+                const link = file ? '' : (/^https:\/\//.test(data.image) ? data.image : '');
+                window.API.adverts.create({
+                    title: data.title, category: data.category, description: data.description,
+                    price: data.price || undefined, contact: data.contact, location: data.location || undefined,
+                    tier: tier, image: file || undefined, imageUrl: link || undefined
+                }).then(function () {
+                    // Paid tiers are charged to the wallet now and go live after admin approval.
+                    showStatus(tier === 'free' ? '✓ Your ad is live!' : '✓ Paid from your wallet. Your ad goes live once approved.', 'success');
+                    if (tier !== 'free' && window.wallet && window.wallet.sync) window.wallet.sync();
+                    form.reset();
+                    window.__advertFile = null;
+                    const input  = document.getElementById('advImageInput');
+                    const dataIx = document.getElementById('advImageData');
+                    const prev   = document.getElementById('advImagePreview');
+                    const ph     = document.getElementById('advImagePlaceholder');
+                    const pimg   = document.getElementById('advImagePreviewImg');
+                    if (input)  input.value = '';
+                    if (dataIx) dataIx.value = '';
+                    if (pimg)   pimg.removeAttribute('src');
+                    if (prev)   prev.hidden = true;
+                    if (ph)     ph.hidden = false;
+                    return refreshAllViews();
+                }).then(function () {
                     setTimeout(function () {
                         showStatus('');
-                        activateTab('browse');
-                    }, 1200);
-                    return;
-                }
-
-                /* ============================================================
-                   PAID TIER — route through PaymentGateway
-                   ============================================================ */
-                const gatewayAvailable =
-                    window.PaymentGateway && typeof window.PaymentGateway.pay === 'function';
-
-                /* Fallback: if gateway isn't loaded, keep legacy pending flow */
-                if (!gatewayAvailable) {
-                    const pending = createPendingAd(data, tier);
-                    showStatus('✓ Submitted! Awaiting payment confirmation.', 'success');
-                    resetFormUI();
-                    setTimeout(function () {
-                        showStatus('');
-                        activateTab('myads');
+                        activateTab(tier === 'free' ? 'browse' : 'myads');
                     }, 1500);
-                    console.warn('[advert-hub] PaymentGateway not loaded — ad left pending.', pending.id);
-                    return;
-                }
-
-                showStatus(`Opening secure checkout for ${TIER_LABEL[tier]} (ZMW ${tierPrice})…`, 'info');
-
-                /* Create the pending ad first so we have an ID to reconcile with */
-                const pendingAd = createPendingAd(data, tier);
-                renderMyAds();
-
-                window.PaymentGateway.pay({
-                    hub:      'Advert Hub',
-                    item:     `${TIER_LABEL[tier]} ad placement — ${data.title}`,
-                    amount:   tierPrice,
-                    currency: 'ZMW',
-
-                    onSuccess: function (receipt) {
-                        /* Flip the pending ad to active + attach payment reference */
-                        updateAd(pendingAd.id, {
-                            status:     'active',
-                            paymentRef: receipt && receipt.reference ? receipt.reference : 'ZBS-PAID',
-                            paidAt:     Date.now()
-                        });
-
-                        renderBrowseGrid();
-                        renderMyAds();
-
-                        showStatus('✓ Payment confirmed — your ad is now live!', 'success');
-                        resetFormUI();
-
-                        hubToast('✓ Ad published', 'success');
-
-                        setTimeout(function () {
-                            showStatus('');
-                            activateTab('browse');
-                        }, 1400);
-                    },
-
-                    onCancel: function () {
-                        /* User closed the gateway without paying → drop the pending ad */
-                        removeAd(pendingAd.id);
-                        renderMyAds();
-                        showStatus('Payment cancelled. Your ad was not published.', 'error');
-                    }
+                }).catch(function (err) {
+                    showStatus(window.API.errorMessage(err, 'Could not post the ad.'), 'error');
+                }).then(function () {
+                    if (submitBtn) submitBtn.disabled = false;
                 });
+                return;
             });
         }
 
         /* ============================================================
-           Refresh helper
+           Refresh helper — called on open
            ============================================================ */
-        function refreshAllViews() {
+        async function refreshAllViews() {
+            renderBrowseGrid();
+            renderMyAds();
+            await fetchAds();
             renderBrowseGrid();
             renderMyAds();
         }
+        window.addEventListener('zbs:login', refreshAllViews);
+        window.addEventListener('zbs:logout', refreshAllViews);
 
+        /* Initial render (safe even if modal is closed) */
         refreshAllViews();
 
-        console.log('[advert-hub] ready — PaymentGateway',
-            window.PaymentGateway ? 'linked ✓' : 'not detected (free tier only)');
+        console.log('[advert-hub] ready');
     });
 })();

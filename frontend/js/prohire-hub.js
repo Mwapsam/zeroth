@@ -390,14 +390,7 @@
     if (km < 10) return km.toFixed(1) + ' km';
     return Math.round(km) + ' km';
   }
-function bookPro(pro, hours) {
-  PaymentGateway.pay({
-    hub: 'ProHire Hub',
-    item: `${pro.name} — ${hours}h @ ${pro.rate}/h`,
-    amount: pro.rate * hours,
-    onSuccess: (r) => confirmBooking(pro, hours, r.reference)
-  });
-}
+
   function stars(rating) {
     var out = '';
     for (var i = 1; i <= 5; i++) {
@@ -553,9 +546,9 @@ function bookPro(pro, hours) {
             '<div class="prohire-card-spec"><i class="fas fa-briefcase"></i> ' + esc(p.spec) + '</div>' +
           '</div>' +
         '</div>' +
-        '<div class="prohire-card-rating">' + stars(p.rating) +
-          '<span>' + p.rating.toFixed(1) + '</span>' +
-          '<span class="reviews">(' + p.reviews + ')</span>' +
+        '<div class="prohire-card-rating">' +
+          (p.reviews ? stars(p.rating) + '<span>' + p.rating.toFixed(1) + '</span>' +
+            '<span class="reviews">(' + p.reviews + ')</span>' : '<span class="reviews">New · no reviews yet</span>') +
           distBadge +
         '</div>' +
         qualsBlock(p) +
@@ -777,6 +770,7 @@ function bookPro(pro, hours) {
       PH_CITY_CURRENCY[cityKey] = PH_CITY_CURRENCY[cityKey] || getBaselineCurrency();
     }
 
+    if (!window.API.requireLogin('🔒 Sign in to add a professional')) return;
     var nextId = PH_PROS.reduce(function (m, p) { return p.id > m ? p.id : m; }, 0) + 1;
     var iconMap = {
       doctor:'fa-user-md', nurse:'fa-user-nurse', electrician:'fa-bolt',
@@ -789,52 +783,89 @@ function bookPro(pro, hours) {
     var newPro = {
       id: nextId, name: name, cat: cat,
       icon: iconMap[cat] || 'fa-user',
-      spec: spec, rating: 5.0, reviews: 0,
+      spec: spec, rating: 0, reviews: 0,
       price: price, unit: unit, city: cityKey,
       lat: PH_CITIES[cityKey].lat, lng: PH_CITIES[cityKey].lng,
-      years: years, avail: true, night: true, sameDay: true,
-      homeVisit: true, insured: true
+      years: years, avail: true, night: false, sameDay: false,
+      homeVisit: false, insured: false
     };
 
-    PH_PROS.push(newPro);
-
-    try {
-      var stored = JSON.parse(localStorage.getItem('prohire_extra_pros') || '[]');
-      stored.push(newPro);
-      localStorage.setItem('prohire_extra_pros', JSON.stringify(stored));
-    } catch (e) {}
-
-    if (status) {
-      status.hidden = false;
-      status.style.color = '#1f7a3d';
-      status.textContent = '✓ ' + name + ' added.';
-    }
-
-    setTimeout(function () {
-      closeAddProModal();
-      form.reset();
-      injectCityOptions();
-      refreshCurrency();
-    }, 900);
+    var submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.disabled = true;
+    window.API.prohire.create({
+      kind: 'service',
+      title: name,
+      category: cat,
+      specialty: spec,
+      price: price,
+      unit: unit,
+      years: years,
+      city: cityKey,
+      location: cityRaw,
+      lat: PH_CITIES[cityKey].lat,
+      lng: PH_CITIES[cityKey].lng
+    }).then(function (r) {
+      if (r && r.item) newPro.serverId = String(r.item._id);
+      PH_PROS.push(newPro);
+      if (status) {
+        status.hidden = false;
+        status.style.color = '#1f7a3d';
+        status.textContent = '✓ ' + name + ' added.';
+      }
+      setTimeout(function () {
+        closeAddProModal();
+        form.reset();
+        injectCityOptions();
+        refreshCurrency();
+      }, 900);
+    }).catch(function (err) {
+      if (status) {
+        status.hidden = false;
+        status.style.color = '#b91c1c';
+        status.textContent = window.API.errorMessage(err, 'Could not add the professional.');
+      }
+    }).then(function () {
+      if (submitBtn) submitBtn.disabled = false;
+    });
+    return;
   }
 
+  /* Professionals added through the app live on the server (GET /prohire). */
+  var ICONS = {
+    doctor:'fa-user-md', nurse:'fa-user-nurse', electrician:'fa-bolt',
+    plumber:'fa-faucet', mechanic:'fa-screwdriver-wrench', cleaner:'fa-broom',
+    barber:'fa-cut', hairdresser:'fa-scissors', cosmetologist:'fa-spa',
+    bricklayer:'fa-trowel-bricks', carpenter:'fa-hammer',
+    driver:'fa-car-side', security:'fa-shield-halved'
+  };
   function restoreLocalPros() {
-    try {
-      var stored = JSON.parse(localStorage.getItem('prohire_extra_pros') || '[]');
-      stored.forEach(function (p) {
-        if (!p || p.id == null) return;
-        if (PH_PROS.some(function (x) { return x.id === p.id; })) return;
-        if (!PH_CITIES[p.city]) {
-          PH_CITIES[p.city] = {
-            lat: Number(p.lat) || 0,
-            lng: Number(p.lng) || 0,
-            label: p.city + ', (added)'
-          };
-          PH_CITY_CURRENCY[p.city] = getBaselineCurrency();
+    try { localStorage.removeItem('prohire_extra_pros'); } catch (e) {}
+    if (!window.API || !window.API.prohire) return;
+    window.API.prohire.list({ kind: 'service' }).then(function (r) {
+      var nextId = PH_PROS.reduce(function (m, p) { return p.id > m ? p.id : m; }, 0) + 1;
+      (r.items || []).forEach(function (it) {
+        var sid = String(it._id);
+        if (PH_PROS.some(function (x) { return x.serverId === sid; })) return;
+        var city = String(it.city || it.location || '').toLowerCase().replace(/[^a-z0-9]+/g, '') || 'other';
+        if (!PH_CITIES[city]) {
+          if (!Number.isFinite(it.lat) || !Number.isFinite(it.lng)) return;
+          PH_CITIES[city] = { lat: it.lat, lng: it.lng, label: (it.location || city) };
+          PH_CITY_CURRENCY[city] = PH_CITY_CURRENCY[city] || getBaselineCurrency();
         }
-        PH_PROS.push(p);
+        PH_PROS.push({
+          id: nextId++, serverId: sid, name: it.title, cat: it.category || 'other',
+          icon: ICONS[it.category] || 'fa-user', spec: it.specialty || it.description || '',
+          rating: 0, reviews: 0, price: Number(it.price) || 0, unit: it.unit || 'hour', city: city,
+          lat: Number.isFinite(it.lat) ? it.lat : PH_CITIES[city].lat,
+          lng: Number.isFinite(it.lng) ? it.lng : PH_CITIES[city].lng,
+          years: it.years || 0, avail: true, night: false, sameDay: false, homeVisit: false, insured: false
+        });
       });
-    } catch (e) {}
+      injectCityOptions();
+      renderPros();
+    }).catch(function (err) {
+      console.warn('[ProHire] could not load professionals:', err.message);
+    });
   }
 
   /* ----------------------------------------------------------- VEHICLES SCROLL */
@@ -942,26 +973,44 @@ function bookPro(pro, hours) {
 
   function confirmBooking() {
     if (!pendingPro) return;
+    if (!window.API.requireLogin('🔒 Sign in to send a booking request')) return;
     var when = $('#prohireBookingWhen');
     var whenLabel = when && when.selectedOptions[0]
       ? when.selectedOptions[0].textContent
       : 'as soon as possible';
-    var name = pendingPro.name;
-
+    var notesEl = $('#prohireBookingNotes');
+    var pro = pendingPro;
+    var me = window.API.getUser() || {};
     var statusEl = $('#prohireBookingStatus');
-    if (statusEl) {
-      statusEl.className = 'prohire-booking-status';
-      statusEl.textContent = '✓ Request sent to ' + name + ' — ' + whenLabel.toLowerCase() + '.';
-      statusEl.hidden = false;
-    }
 
-    if (typeof window.showToast === 'function') {
-      window.showToast('Request sent to ' + name + '.', 'fa-circle-check');
-    }
-
-    setTimeout(function () {
-      closeBooking();
-    }, 1400);
+    window.API.applications.create({
+      type: 'prohire-booking',
+      applicantName: me.fullName || me.name || 'Customer',
+      applicantEmail: me.email || undefined,
+      applicantPhone: me.phone || undefined,
+      data: {
+        proId: pro.serverId || String(pro.id), proName: pro.name, category: pro.cat,
+        city: pro.city, rate: pro.price, unit: pro.unit,
+        when: when ? when.value : 'asap', notes: notesEl ? notesEl.value.trim() : ''
+      }
+    }).then(function (r) {
+      if (statusEl) {
+        statusEl.className = 'prohire-booking-status';
+        statusEl.textContent = '✓ Request sent (' + whenLabel.toLowerCase() + '). ZBS will confirm ' +
+          pro.name + '\'s availability' + (r && r.reference ? ' · ref ' + r.reference : '') + '.';
+        statusEl.hidden = false;
+      }
+      if (typeof window.showToast === 'function') {
+        window.showToast('Booking request sent.', 'fa-circle-check');
+      }
+      setTimeout(closeBooking, 1800);
+    }).catch(function (err) {
+      if (statusEl) {
+        statusEl.className = 'prohire-booking-status error';
+        statusEl.textContent = window.API.errorMessage(err, 'Could not send the request.');
+        statusEl.hidden = false;
+      }
+    });
   }
 
   /* -------------------------------------------------------- GEOLOCATION */
@@ -1236,7 +1285,18 @@ function bookPro(pro, hours) {
 
   /* --------------------------------------------------------- PUBLIC API */
 
-  window.ProHire = {
+  window.ProHire = window.ProHireHub = {
+    /** Used by the category dropdown: filter the list by category ('' = all). */
+    setCategory: function (cat) {
+      state.category = cat || '';
+      $$('#prohireCategoryBar .prohire-cat-chip').forEach(function (c) {
+        c.classList.toggle('active', c.dataset.cat === state.category);
+      });
+      var sel = $('#prohireCategoryFilter');
+      if (sel) sel.value = state.category;
+      renderPros();
+      if (state.category === 'vehicles') scrollToVehicles();
+    },
     open: openProHire,
     close: closeProHire,
     openBooking: openBooking,
@@ -1429,13 +1489,13 @@ function bookPro(pro, hours) {
         // 2. Call ProHireHub.setCategory() if the module exposes it
         if (window.ProHireHub && typeof window.ProHireHub.setCategory === 'function') {
             window.ProHireHub.setCategory(cat);
+        } else {
+            // 3. Fallback: click the hidden old-style chip if one still exists
+            const legacyChip = document.querySelector(
+                `.prohire-cat-chip[data-cat="${cat}"]`
+            );
+            if (legacyChip) legacyChip.click();
         }
-
-        // 3. Fallback: click the hidden old-style chip if one still exists
-        const legacyChip = document.querySelector(
-            `.prohire-cat-chip[data-cat="${cat}"]`
-        );
-        if (legacyChip) legacyChip.click();
     }
 
     list.addEventListener('click', (e) => {

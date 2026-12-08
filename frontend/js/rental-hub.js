@@ -2,7 +2,8 @@
    RENTAL PROPERTY HUB — Zeroth Business Solutions
    Self-contained module: seeds demo data, renders the modal, handles
    filters, favorites, applications, and landlord listing creation.
-   All data is persisted in localStorage.
+   Data comes from the /api/rentals endpoints; localStorage only keeps
+   the last listings for offline display.
 
    v2 — exposes window.RentalHub so app.js's MODULE_FALLBACKS can
         resolve it via window[name] / resolveModule(). Previously the
@@ -16,171 +17,105 @@
     /* ==============================================================
        STORAGE
        ============================================================== */
-    const LS_KEY = 'zbs_rental_hub_v1';
+    const LS_KEY = 'zbs_rental_cache_v2';
+    try { localStorage.removeItem('zbs_rental_hub_v1'); } catch (e) { /* old demo store */ }
 
-    function load() {
-        try {
-            const raw = localStorage.getItem(LS_KEY);
-            if (!raw) {
-                const fresh = seed();
-                localStorage.setItem(LS_KEY, JSON.stringify(fresh));
-                return fresh;
-            }
-            return JSON.parse(raw);
-        } catch {
-            const fresh = seed();
-            localStorage.setItem(LS_KEY, JSON.stringify(fresh));
-            return fresh;
-        }
-    }
-    function save(data) {
-        try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch (e) { /* ignore */ }
-    }
-    function uid(prefix) {
-        return (prefix || 'id') + '_' + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
-    }
+    const refId = (v) => (v && typeof v === 'object' ? String(v._id || v.id || '') : String(v || ''));
+    const fileUrl = (u) => (u && window.API ? window.API.fileUrl(u) : (u || ''));
 
-    /* ==============================================================
-       SEED DATA
-       ============================================================== */
-    function seed() {
-        const now = Date.now();
-        const day = 86400000;
-        const iso = (d) => new Date(now + d * day).toISOString();
-
+    function normalize(r) {
+        const am = r.amenities || {};
+        const landlord = r.landlord && typeof r.landlord === 'object' ? r.landlord : null;
         return {
-            listings: [
-                {
-                    id: 'r1',
-                    landlordId: 'seed_landlord',
-                    landlordName: 'Mwape Properties',
-                    landlordPhone: '+260 97 111 2233',
-                    landlordEmail: 'mwape@example.com',
-                    title: 'Modern 2BR Apartment in Kabulonga',
-                    type: 'apartment',
-                    address: 'Plot 42, Kabulonga Road',
-                    city: 'Lusaka', province: 'Lusaka', area: 'Kabulonga',
-                    description: 'Bright two-bedroom apartment in the heart of Kabulonga. Newly renovated kitchen with granite counters, borehole water, backup power, and 24-hour security. Walking distance to Manda Hill.',
-                    rent: 8500,
-                    deposit: 8500,
-                    bedrooms: 2, bathrooms: 2, sqm: 120,
-                    availableFrom: iso(7),
-                    pets: true, furnished: false, parking: true, laundry: true,
-                    water: true, power: true, security: true,
-                    image: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?w=800&q=80',
-                    createdAt: iso(-1)
-                },
-                {
-                    id: 'r2',
-                    landlordId: 'seed_landlord',
-                    landlordName: 'Chanda Rentals',
-                    landlordPhone: '+260 96 555 4433',
-                    landlordEmail: 'chanda@example.com',
-                    title: 'Cozy Studio in Roma',
-                    type: 'studio',
-                    address: '12 Roma Park',
-                    city: 'Lusaka', province: 'Lusaka', area: 'Roma',
-                    description: 'Perfect for a student or young professional. Furnished studio with a kitchenette, WiFi included, secure gated compound.',
-                    rent: 3200,
-                    deposit: 3200,
-                    bedrooms: 0, bathrooms: 1, sqm: 45,
-                    availableFrom: iso(3),
-                    pets: false, furnished: true, parking: true, laundry: false,
-                    water: true, power: true, security: true,
-                    image: 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=800&q=80',
-                    createdAt: iso(-2)
-                },
-                {
-                    id: 'r3',
-                    landlordId: 'seed_landlord',
-                    landlordName: 'Banda Estates',
-                    landlordPhone: '+260 95 777 1188',
-                    landlordEmail: 'banda@example.com',
-                    title: 'Spacious 4BR Family House in Woodlands',
-                    type: 'house',
-                    address: '88 Woodlands Extension',
-                    city: 'Lusaka', province: 'Lusaka', area: 'Woodlands',
-                    description: 'Large family home with a mature garden, double garage, servant quarters, and a swimming pool. Zoned for top schools.',
-                    rent: 18000,
-                    deposit: 18000,
-                    bedrooms: 4, bathrooms: 3, sqm: 320,
-                    availableFrom: iso(14),
-                    pets: true, furnished: false, parking: true, laundry: true,
-                    water: true, power: true, security: true,
-                    image: 'https://images.unsplash.com/photo-1568605114967-8130f3a36994?w=800&q=80',
-                    createdAt: iso(-3)
-                },
-                {
-                    id: 'r4',
-                    landlordId: 'seed_landlord',
-                    landlordName: 'Copperbelt Homes',
-                    landlordPhone: '+260 97 222 4455',
-                    landlordEmail: 'cbh@example.com',
-                    title: 'Executive 3BR Townhouse in Riverside',
-                    type: 'house',
-                    address: '7 Riverside Gardens',
-                    city: 'Kitwe', province: 'Copperbelt', area: 'Riverside',
-                    description: 'Executive townhouse in a gated community. Open-plan living, modern kitchen, private patio, and full security.',
-                    rent: 12500,
-                    deposit: 12500,
-                    bedrooms: 3, bathrooms: 2.5, sqm: 210,
-                    availableFrom: iso(5),
-                    pets: false, furnished: false, parking: true, laundry: true,
-                    water: true, power: true, security: true,
-                    image: 'https://images.unsplash.com/photo-1493809842364-78817add7ffb?w=800&q=80',
-                    createdAt: iso(-4)
-                },
-                {
-                    id: 'r5',
-                    landlordId: 'seed_landlord',
-                    landlordName: 'Siavonga Beach Homes',
-                    landlordPhone: '+260 96 333 7766',
-                    landlordEmail: 'sbh@example.com',
-                    title: 'Lakeside 1BR Cottage',
-                    type: 'house',
-                    address: 'Lake Kariba Shoreline',
-                    city: 'Siavonga', province: 'Southern', area: 'Lakeside',
-                    description: 'Charming lakeside cottage, ideal for weekends or long-term. Sunset views over Lake Kariba, private jetty access.',
-                    rent: 6500,
-                    deposit: 6500,
-                    bedrooms: 1, bathrooms: 1, sqm: 70,
-                    availableFrom: iso(2),
-                    pets: true, furnished: true, parking: true, laundry: false,
-                    water: true, power: true, security: false,
-                    image: 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=800&q=80',
-                    createdAt: iso(-5)
-                },
-                {
-                    id: 'r6',
-                    landlordId: 'seed_landlord',
-                    landlordName: 'Nkana Business Park',
-                    landlordPhone: '+260 95 444 9988',
-                    landlordEmail: 'nkana@example.com',
-                    title: 'Ground Floor Office Space — CBD',
-                    type: 'office',
-                    address: 'Plot 200, Independence Ave',
-                    city: 'Lusaka', province: 'Lusaka', area: 'CBD',
-                    description: 'Ground-floor office space in prime CBD location. Open plan, air-conditioned, with parking for 6 vehicles. Fibre internet available.',
-                    rent: 22000,
-                    deposit: 22000,
-                    bedrooms: 0, bathrooms: 2, sqm: 240,
-                    availableFrom: iso(10),
-                    pets: false, furnished: false, parking: true, laundry: false,
-                    water: true, power: true, security: true,
-                    image: 'https://images.unsplash.com/photo-1497366216548-37526070297c?w=800&q=80',
-                    createdAt: iso(-6)
-                }
-            ],
-            favorites: {},        // { listingId: true }
-            applications: [],     // [{ id, listingId, ... applicant details, status, createdAt }]
-            landlordSession: null // { name, email }
+            id: String(r.id || r._id),
+            landlordId: refId(r.landlord),
+            landlordName: (landlord && landlord.fullName) || 'Landlord',
+            landlordPhone: r.landlordPhone || (r.contact && r.contact.phone) || '',
+            landlordEmail: '',
+            title: r.title || '',
+            type: r.type || '',
+            address: r.address || '',
+            city: r.city || '',
+            province: r.province || '',
+            area: r.area || '',
+            description: r.description || '',
+            rent: Number(r.rent) || 0,
+            deposit: Number(r.deposit) || 0,
+            bedrooms: Number(r.bedrooms) || 0,
+            bathrooms: Number(r.bathrooms) || 0,
+            sqm: r.squareMeters || null,
+            availableFrom: r.availableFrom || r.createdAt,
+            pets: !!am.pets, furnished: !!am.furnished, parking: !!am.parking, laundry: !!am.laundry,
+            water: !!am.water, power: !!am.power, security: !!am.security,
+            image: fileUrl(r.image || (r.images && r.images[0])),
+            status: r.status || 'available',
+            createdAt: r.createdAt
         };
+    }
+
+    function normalizeApp(a) {
+        const d = a.data || {};
+        return {
+            id: String(a._id || a.id),
+            listingId: refId(d.rentalId),
+            rentalTitle: d.rentalTitle || 'Rental',
+            fullName: a.applicantName || '',
+            phone: a.applicantPhone || '',
+            status: a.status || 'pending',
+            reference: a.reference,
+            createdAt: a.createdAt
+        };
+    }
+
+    function emptyData() {
+        return { listings: [], favorites: {}, applications: [], mine: [], offline: false };
+    }
+
+    function cachedListings() {
+        try { return JSON.parse(localStorage.getItem(LS_KEY) || '[]'); } catch (e) { return []; }
+    }
+
+    let loading = null;
+    /** Reload everything from the API. Signed-in data only when signed in. */
+    function refresh() {
+        if (loading) return loading;
+        loading = (async () => {
+            const next = emptyData();
+            try {
+                const r = await window.API.rentals.list({ limit: 100 });
+                next.listings = (r.items || []).map(normalize);
+                try { localStorage.setItem(LS_KEY, JSON.stringify(next.listings)); } catch (e) { /* cache only */ }
+            } catch (err) {
+                console.warn('[RentalHub] backend unavailable, showing cached listings:', err.message);
+                next.listings = cachedListings();
+                next.offline = true;
+            }
+            if (window.API.Auth.isLoggedIn()) {
+                const [favs, apps, mine] = await Promise.allSettled([
+                    window.API.rentals.favorites(),
+                    window.API.rentals.myApplications(),
+                    window.API.rentals.mine()
+                ]);
+                if (favs.status === 'fulfilled') {
+                    (favs.value.items || []).forEach(x => {
+                        const l = normalize(x);
+                        next.favorites[l.id] = true;
+                        if (!next.listings.some(y => y.id === l.id)) next.listings.push(l);
+                    });
+                }
+                if (apps.status === 'fulfilled') next.applications = (apps.value.applications || []).map(normalizeApp);
+                if (mine.status === 'fulfilled') next.mine = (mine.value.items || []).map(normalize);
+            }
+            data = next;
+            renderAll();
+        })().finally(() => { loading = null; });
+        return loading;
     }
 
     /* ==============================================================
        STATE
        ============================================================== */
-    let data = load();
+    let data = emptyData();
     let activeDetailId = null;
 
     /* ==============================================================
@@ -197,14 +132,22 @@
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
     }[c]));
 
-    function listingById(id) { return data.listings.find(l => l.id === id); }
+    function listingById(id) {
+        return data.listings.find(l => l.id === id) || data.mine.find(l => l.id === id);
+    }
 
     function isFav(id) { return !!data.favorites[id]; }
 
-    function toggleFav(id) {
-        if (data.favorites[id]) delete data.favorites[id];
-        else data.favorites[id] = true;
-        save(data);
+    /** Saved on the server; resolves to the new state (or the old one on failure). */
+    async function toggleFav(id) {
+        if (!window.API.requireLogin('🔒 Sign in to save favourites')) return isFav(id);
+        try {
+            const r = await window.API.rentals.favorite(id);
+            if (r.favorited) data.favorites[id] = true;
+            else delete data.favorites[id];
+        } catch (err) {
+            toast(window.API.errorMessage(err, 'Could not update favourites'), 'error');
+        }
         return isFav(id);
     }
 
@@ -220,6 +163,7 @@
         document.body.style.overflow = 'hidden';
         if (tab) activateTab(tab);
         else renderAll();
+        refresh();
     }
     function closeModal() {
         const m = modal();
@@ -293,14 +237,7 @@
             furnished: (document.getElementById('rentalFurnishedFilter') || {}).checked || false
         };
     }
-function payRentalDeposit(property) {
-  PaymentGateway.pay({
-    hub: 'Rental Hub',
-    item: `Deposit — ${property.title}`,
-    amount: property.deposit,
-    onSuccess: (r) => reserveProperty(property.id, r.reference)
-  });
-}
+
     function applyFilters(list) {
         const f = getFilters();
         let out = list.filter(l => {
@@ -384,10 +321,10 @@ function payRentalDeposit(property) {
 
     function wireCardButtons(root) {
         $$('[data-fav-id]', root).forEach(btn => {
-            btn.addEventListener('click', (e) => {
+            btn.addEventListener('click', async (e) => {
                 e.stopPropagation();
                 const id = btn.dataset.favId;
-                const active = toggleFav(id);
+                const active = await toggleFav(id);
                 btn.classList.toggle('active', active);
                 btn.innerHTML = `<i class="${active ? 'fas' : 'far'} fa-heart"></i>`;
                 updateCounts();
@@ -443,15 +380,15 @@ function payRentalDeposit(property) {
         if (empty) empty.style.display = 'none';
 
         list.innerHTML = apps.map(a => {
-            const l = listingById(a.listingId);
-            if (!l) return '';
+            const l = listingById(a.listingId) || { title: a.rentalTitle, city: '', area: '', rent: 0 };
             const statusClass = (a.status || 'pending').toLowerCase();
             const statusLabel = (a.status || 'pending').charAt(0).toUpperCase() + (a.status || 'pending').slice(1);
             return `
                 <div class="rental-app-row">
                     <div>
                         <h4>${esc(l.title)}</h4>
-                        <p><i class="fas fa-location-dot"></i> ${esc(l.area ? l.area + ', ' : '')}${esc(l.city)} · ${fmtZMW(l.rent)}/mo</p>
+                        ${l.city ? `<p><i class="fas fa-location-dot"></i> ${esc(l.area ? l.area + ', ' : '')}${esc(l.city)} · ${fmtZMW(l.rent)}/mo</p>` : ''}
+                        ${a.reference ? `<p>Ref ${esc(a.reference)}</p>` : ''}
                         <p style="margin-top:4px;"><i class="fas fa-calendar"></i> Applied ${esc(fmtDate(a.createdAt))}</p>
                         <p><i class="fas fa-user"></i> ${esc(a.fullName || '—')} · ${esc(a.phone || '—')}</p>
                     </div>
@@ -470,10 +407,11 @@ function payRentalDeposit(property) {
         const nameEl = document.getElementById('rentalLandlordName');
         if (!authWrap || !dashWrap) return;
 
-        if (data.landlordSession) {
+        const me = window.API.Auth.isLoggedIn() ? (window.API.getUser() || {}) : null;
+        if (me) {
             authWrap.hidden = true;
             dashWrap.hidden = false;
-            if (nameEl) nameEl.textContent = data.landlordSession.name || 'Landlord';
+            if (nameEl) nameEl.textContent = me.fullName || me.name || 'Landlord';
             renderMyListings();
         } else {
             authWrap.hidden = false;
@@ -486,9 +424,7 @@ function payRentalDeposit(property) {
         const empty = document.getElementById('rentalMyListingsEmpty');
         if (!wrap) return;
 
-        const mine = data.listings
-            .filter(l => l.landlordId === data.landlordSession?.email)
-            .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        const mine = data.mine;
 
         if (!mine.length) {
             wrap.innerHTML = '';
@@ -502,7 +438,7 @@ function payRentalDeposit(property) {
                 <div>
                     <h4>${esc(l.title)}</h4>
                     <p>${esc(l.city)} · ${fmtZMW(l.rent)}/mo · ${l.bedrooms} bed · ${l.bathrooms} bath</p>
-                    <p style="margin-top:4px;">Listed ${esc(fmtDate(l.createdAt))}</p>
+                    <p style="margin-top:4px;">Listed ${esc(fmtDate(l.createdAt))} · ${esc(l.status)}</p>
                 </div>
                 <button class="rental-btn rental-btn-outline" data-delete-listing="${esc(l.id)}" style="align-self:flex-start;">
                     <i class="fas fa-trash"></i> Remove
@@ -511,60 +447,25 @@ function payRentalDeposit(property) {
         `).join('');
 
         $$('[data-delete-listing]', wrap).forEach(btn => {
-            btn.addEventListener('click', () => {
+            btn.addEventListener('click', async () => {
                 const id = btn.dataset.deleteListing;
-                data.listings = data.listings.filter(x => x.id !== id);
-                save(data);
-                renderAll();
+                if (!confirm('Remove this listing?')) return;
+                btn.disabled = true;
+                try {
+                    await window.API.rentals.remove(id);
+                } catch (err) {
+                    btn.disabled = false;
+                    return toast(window.API.errorMessage(err, 'Could not remove the listing'), 'error');
+                }
                 toast('Listing removed');
+                await refresh();
             });
         });
     }
 
-    function promptLandlordAuth(mode) {
-        const title = mode === 'register' ? 'Landlord Registration' : 'Landlord Login';
-        const html = `
-            <div class="rental-apply-container" style="max-width:460px;">
-                <header class="rental-apply-header">
-                    <div class="rental-apply-title"><i class="fas fa-user-tie"></i> <span>${esc(title)}</span></div>
-                    <button class="window-close-btn" data-close-landlord>&times;</button>
-                </header>
-                <form id="rentalLandlordAuthForm" class="rental-form" style="padding:18px 22px;">
-                    <div class="rental-form-group">
-                        <label>Name *</label>
-                        <input type="text" name="name" required maxlength="120" />
-                    </div>
-                    <div class="rental-form-group">
-                        <label>Email *</label>
-                        <input type="email" name="email" required maxlength="120" />
-                    </div>
-                    <div class="rental-form-group">
-                        <label>Phone *</label>
-                        <input type="tel" name="phone" required maxlength="40" />
-                    </div>
-                    <div class="rental-form-actions">
-                        <button type="submit" class="rental-btn rental-btn-primary">Continue</button>
-                        <button type="button" class="rental-btn rental-btn-outline" data-close-landlord>Cancel</button>
-                    </div>
-                </form>
-            </div>
-        `;
-        openOverlay(html, (root) => {
-            $$('[data-close-landlord]', root).forEach(b => b.addEventListener('click', () => closeOverlay(root)));
-            $('#rentalLandlordAuthForm', root).addEventListener('submit', (e) => {
-                e.preventDefault();
-                const fd = new FormData(e.target);
-                data.landlordSession = {
-                    name: fd.get('name').toString().trim(),
-                    email: fd.get('email').toString().trim().toLowerCase(),
-                    phone: fd.get('phone').toString().trim()
-                };
-                save(data);
-                closeOverlay(root);
-                renderLandlordPanel();
-                toast('Welcome, ' + data.landlordSession.name);
-            });
-        });
+    /** Landlords use their normal ZBS account. */
+    function promptLandlordAuth() {
+        if (window.API.requireLogin('🔒 Sign in (or register) to list properties')) refresh();
     }
 
     /* ==============================================================
@@ -684,7 +585,7 @@ function payRentalDeposit(property) {
         if (m) m.hidden = true;
     }
 
-    function handleApplySubmit(e) {
+    async function handleApplySubmit(e) {
         e.preventDefault();
         const form = e.target;
         const listingId = form.dataset.listingId;
@@ -692,39 +593,48 @@ function payRentalDeposit(property) {
 
         const fd = new FormData(form);
         const status = $('#rentalApplyStatus');
-
-        const app = {
-            id: uid('app'),
-            listingId,
-            fullName: fd.get('fullName')?.toString().trim() || '',
-            phone: fd.get('phone')?.toString().trim() || '',
-            email: fd.get('email')?.toString().trim() || '',
-            idNumber: fd.get('idNumber')?.toString().trim() || '',
-            employment: fd.get('employment')?.toString() || '',
-            employer: fd.get('employer')?.toString().trim() || '',
-            income: Number(fd.get('income') || 0),
-            moveIn: fd.get('moveIn') || '',
-            occupants: Number(fd.get('occupants') || 1),
-            pets: fd.get('pets')?.toString().trim() || '',
-            refName: fd.get('refName')?.toString().trim() || '',
-            refPhone: fd.get('refPhone')?.toString().trim() || '',
-            message: fd.get('message')?.toString().trim() || '',
-            status: 'pending',
-            createdAt: new Date().toISOString()
+        const str = (k) => (fd.get(k) || '').toString().trim();
+        const body = {
+            fullName: str('fullName'),
+            phone: str('phone'),
+            email: str('email'),
+            idNumber: str('idNumber'),
+            employment: str('employment') || undefined,
+            employer: str('employer') || undefined,
+            income: str('income') ? Number(str('income')) : undefined,
+            moveIn: str('moveIn') || undefined,
+            occupants: str('occupants') ? Number(str('occupants')) : undefined,
+            pets: str('pets') || undefined,
+            refName: str('refName') || undefined,
+            refPhone: str('refPhone') || undefined,
+            message: str('message') || undefined
         };
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
 
-        data.applications.push(app);
-        save(data);
+        let r;
+        try {
+            r = await window.API.rentals.apply(listingId, body);
+        } catch (err) {
+            if (submitBtn) submitBtn.disabled = false;
+            if (status) {
+                status.classList.add('error');
+                status.textContent = '❌ ' + window.API.errorMessage(err, 'Could not submit the application.');
+                status.hidden = false;
+            }
+            return;
+        }
+        if (submitBtn) submitBtn.disabled = false;
 
         if (status) {
             status.classList.remove('error');
-            status.textContent = '✅ Application submitted! The landlord will contact you soon.';
+            status.textContent = `✅ Application submitted${r.reference ? ' (ref ' + r.reference + ')' : ''}. The landlord will contact you.`;
             status.hidden = false;
         }
-        updateCounts();
 
-        setTimeout(() => {
+        setTimeout(async () => {
             closeApplyForm();
+            await refresh();
             activateTab('myapplications');
             toast('Application submitted ✓');
         }, 1200);
@@ -733,43 +643,52 @@ function payRentalDeposit(property) {
     /* ==============================================================
        NEW LISTING (LANDLORD)
        ============================================================== */
-    function handleNewListing(e) {
+    async function handleNewListing(e) {
         e.preventDefault();
-        if (!data.landlordSession) return;
+        if (!window.API.requireLogin('🔒 Sign in to list a property')) return;
 
         const status = $('#rentalListingStatus');
-        const listing = {
-            id: uid('r'),
-            landlordId: data.landlordSession.email,
-            landlordName: data.landlordSession.name,
-            landlordPhone: document.getElementById('rentalListingPhone').value.trim(),
-            landlordEmail: data.landlordSession.email,
-            title: document.getElementById('rentalListingTitle').value.trim(),
-            type: document.getElementById('rentalListingType').value,
-            address: document.getElementById('rentalListingAddress').value.trim(),
-            city: document.getElementById('rentalListingCity').value.trim(),
-            province: document.getElementById('rentalListingProvince').value,
-            area: document.getElementById('rentalListingZip').value.trim(),
-            description: document.getElementById('rentalListingDesc').value.trim(),
-            rent: Number(document.getElementById('rentalListingRent').value),
-            deposit: Number(document.getElementById('rentalListingDeposit').value || 0),
-            bedrooms: Number(document.getElementById('rentalListingBeds').value),
-            bathrooms: Number(document.getElementById('rentalListingBaths').value),
-            sqm: Number(document.getElementById('rentalListingSqft').value || 0) || null,
-            availableFrom: document.getElementById('rentalListingAvail').value || new Date().toISOString(),
-            pets: document.getElementById('rentalListingPets').checked,
-            furnished: document.getElementById('rentalListingFurnished').checked,
-            parking: document.getElementById('rentalListingParking').checked,
-            laundry: document.getElementById('rentalListingLaundry').checked,
-            water: document.getElementById('rentalListingWater').checked,
-            power: document.getElementById('rentalListingPower').checked,
-            security: document.getElementById('rentalListingSecurity').checked,
-            image: document.getElementById('rentalListingImage').value.trim() || null,
-            createdAt: new Date().toISOString()
+        const v = (id) => (document.getElementById(id) || {}).value || '';
+        const c = (id) => !!(document.getElementById(id) || {}).checked;
+        const fields = {
+            title: v('rentalListingTitle').trim(),
+            type: v('rentalListingType'),
+            address: v('rentalListingAddress').trim(),
+            city: v('rentalListingCity').trim(),
+            province: v('rentalListingProvince'),
+            area: v('rentalListingZip').trim(),
+            description: v('rentalListingDesc').trim(),
+            rent: Number(v('rentalListingRent')),
+            deposit: Number(v('rentalListingDeposit') || 0),
+            bedrooms: Number(v('rentalListingBeds')),
+            bathrooms: Number(v('rentalListingBaths')),
+            squareMeters: Number(v('rentalListingSqft') || 0) || undefined,
+            availableFrom: v('rentalListingAvail') || undefined,
+            contactPhone: v('rentalListingPhone').trim(),
+            pets: c('rentalListingPets'),
+            furnished: c('rentalListingFurnished'),
+            parking: c('rentalListingParking'),
+            laundry: c('rentalListingLaundry'),
+            water: c('rentalListingWater'),
+            power: c('rentalListingPower'),
+            security: c('rentalListingSecurity'),
+            imageUrl: v('rentalListingImage').trim() || undefined
         };
+        const submitBtn = e.target.querySelector('button[type="submit"]');
+        if (submitBtn) submitBtn.disabled = true;
 
-        data.listings.push(listing);
-        save(data);
+        try {
+            await window.API.rentals.createListing(fields, []);
+        } catch (err) {
+            if (submitBtn) submitBtn.disabled = false;
+            if (status) {
+                status.classList.add('error');
+                status.textContent = '❌ ' + window.API.errorMessage(err, 'Could not publish the listing.');
+                status.hidden = false;
+            }
+            return;
+        }
+        if (submitBtn) submitBtn.disabled = false;
 
         if (status) {
             status.classList.remove('error');
@@ -778,7 +697,7 @@ function payRentalDeposit(property) {
         }
 
         e.target.reset();
-        renderAll();
+        await refresh();
         activateTab('landlord');
 
         setTimeout(() => {
@@ -896,10 +815,8 @@ function payRentalDeposit(property) {
         const logoutBtn = m.querySelector('[data-action="rentalLandlordLogout"]');
         if (loginBtn) loginBtn.addEventListener('click', () => promptLandlordAuth('login'));
         if (registerBtn) registerBtn.addEventListener('click', () => promptLandlordAuth('register'));
-        if (logoutBtn) logoutBtn.addEventListener('click', () => {
-            data.landlordSession = null;
-            save(data);
-            renderLandlordPanel();
+        if (logoutBtn) logoutBtn.addEventListener('click', async () => {
+            await window.API.Auth.logout();
             toast('Signed out');
         });
 
@@ -926,10 +843,10 @@ function payRentalDeposit(property) {
 
             const favBtn = document.getElementById('rentalDetailFavBtn');
             if (favBtn) {
-                favBtn.addEventListener('click', () => {
+                favBtn.addEventListener('click', async () => {
                     const id = favBtn.dataset.favId;
                     if (!id) return;
-                    const active = toggleFav(id);
+                    const active = await toggleFav(id);
                     favBtn.classList.toggle('active', active);
                     favBtn.innerHTML = `<i class="${active ? 'fas' : 'far'} fa-heart"></i> <span>${active ? 'Saved' : 'Save'}</span>`;
                     updateCounts();
@@ -1011,6 +928,13 @@ function payRentalDeposit(property) {
         if (label) label.textContent = fmtZMW(50000);
         // Re-render in case the modal was opened before listeners were wired
         updateCounts();
+    });
+
+    // Account changes: reload what the signed-in user can see.
+    window.addEventListener('zbs:login', () => { const m = modal(); if (m && !m.hidden) refresh(); });
+    window.addEventListener('zbs:logout', () => {
+        data.favorites = {}; data.applications = []; data.mine = [];
+        renderAll();
     });
 
 })();

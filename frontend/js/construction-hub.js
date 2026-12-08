@@ -590,9 +590,34 @@
         }, 200);
     }
 
-    function submitForm(e) {
+    async function submitForm(e) {
         e.preventDefault();
-        toast('✅ Submitted! Our team will contact you shortly.');
+        const v = (id) => ($('#' + id)?.value || '').trim();
+        const isQuote = state.currentFormType === 'Quote';
+        const name  = isQuote ? v('conQuoteName')  : v('conBookName');
+        const phone = isQuote ? v('conQuotePhone') : v('conBookPhone');
+        if (!name || !phone) return toast('❌ Please enter your name and phone number.');
+
+        const notes = isQuote
+            ? v('conQuoteDetails')
+            : [v('conBookDate') && ('Preferred date: ' + v('conBookDate')), v('conBookNotes')].filter(Boolean).join(' — ');
+        const btn = e.target.querySelector('button[type="submit"]');
+        if (btn) btn.disabled = true;
+        let r;
+        try {
+            r = await window.API.construction.book({
+                type: isQuote ? 'quote' : 'booking',
+                services: state.currentFormContext ? [{ name: String(state.currentFormContext) }] : [],
+                contact: { name, phone },
+                location: isQuote ? undefined : v('conBookLocation'),
+                notes
+            });
+        } catch (err) {
+            if (btn) btn.disabled = false;
+            return toast('❌ ' + window.API.errorMessage(err, 'Could not send the request.'));
+        }
+        if (btn) btn.disabled = false;
+        toast(`✅ Request received${r && r.reference ? ' (ref ' + r.reference + ')' : ''}. Our team will contact you shortly.`);
         setTimeout(() => {
             closeForm();
             $('#' + CONFIG.formId)?.reset();
