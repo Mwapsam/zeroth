@@ -86,6 +86,7 @@ app.use('/api/agriculture', require('./routes/agriculture'));
 app.use('/api/education', require('./routes/education'));
 app.use('/api/entertainment', require('./routes/entertainment'));
 app.use('/api/finance', require('./routes/finance'));
+app.use('/api/chess', require('./routes/chess'));
 app.use('/api/prohire', require('./routes/prohire'));
 app.use('/api/ai', require('./routes/ai'));
 app.use('/api/search', require('./routes/search'));

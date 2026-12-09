@@ -4901,15 +4901,16 @@
         <div class="bet-chess-launcher">
           <i class="fas fa-chess-knight bet-chess-hero-icon"></i>
           <div class="bet-chess-hero">
-            <h3>Chess Challenges</h3>
-            <p>Challenge another player to a 1-v-1 chess match for a stake. Tournaments are coming soon.</p>
+            <h3>Chess Tournaments</h3>
+            <p>Bullet, Blitz &amp; Classical. Pay the entry fee from your wallet; prizes are paid to your wallet when results are confirmed.</p>
           </div>
           <div class="bet-chess-features">
             <div class="bet-chess-feature"><i class="fas fa-bolt"></i><span>Bullet</span><small>1+0 · 2+1</small></div>
             <div class="bet-chess-feature"><i class="fas fa-fire"></i><span>Blitz</span><small>3+2 · 5+0</small></div>
             <div class="bet-chess-feature"><i class="fas fa-chess-king"></i><span>Classical</span><small>10+5 · 15+10</small></div>
           </div>
-          <button class="bet-chess-open-btn" data-action="startChessChallenge"><i class="fas fa-chess-knight"></i> Start a chess challenge</button>
+          <button class="bet-chess-open-btn" data-action="openChessHub"><i class="fas fa-trophy"></i> Open Chess Tournaments</button>
+          <button class="bet-chess-open-btn bet-chess-secondary" data-action="startChessChallenge"><i class="fas fa-chess-knight"></i> Or challenge one player</button>
         </div>
       </div>
 
@@ -5044,7 +5045,8 @@
       <button class="chess-hub-tab" data-chess-tab="join" role="tab" aria-selected="false"><i class="fas fa-sign-in-alt"></i> Join</button>
       <button class="chess-hub-tab" data-chess-tab="mine" role="tab" aria-selected="false"><i class="fas fa-chart-pie"></i> Mine</button>
       <button class="chess-hub-tab" data-chess-tab="wallet" role="tab" aria-selected="false"><i class="fas fa-wallet"></i> Wallet</button>
-      <button class="chess-hub-tab" data-chess-tab="play" role="tab" aria-selected="false"><i class="fas fa-chess-board"></i> Play</button>
+      <!-- Online play needs a real-time game server; hidden until one exists. -->
+      <button class="chess-hub-tab" data-chess-tab="play" role="tab" aria-selected="false" hidden><i class="fas fa-chess-board"></i> Play</button>
     </div>
 
     <div class="chess-hub-content">
@@ -5053,7 +5055,7 @@
         <div class="chess-hub-toolbar">
           <select id="chessFilterFormat"><option value="">All formats</option><option value="bullet">Bullet</option><option value="blitz">Blitz</option><option value="classical">Classical</option></select>
           <select id="chessFilterFee"><option value="">Any fee</option><option value="free">Free</option><option value="low">≤ ZMW 50</option><option value="mid">ZMW 51 – 200</option><option value="high">&gt; ZMW 200</option></select>
-          <select id="chessFilterStatus"><option value="all">Any status</option><option value="registering">Registering</option><option value="active">Active</option><option value="finished">Finished</option></select>
+          <select id="chessFilterStatus" aria-label="Status"><option value="registering" selected>Open for entry</option><option value="active">In progress</option><option value="finished">Finished</option><option value="all">Any status</option></select>
           <button class="chess-hub-btn ghost" data-action="refreshChess"><i class="fas fa-rotate"></i> Refresh</button>
         </div>
         <div class="chess-hub-grid" id="chessTournamentGrid"></div>
@@ -5105,8 +5107,8 @@
       <div class="chess-hub-panel" data-chess-panel="wallet" role="tabpanel">
         <div class="chess-hub-wallet">
           <i class="fas fa-wallet"></i>
-          <div><span>Chess wallet balance</span><strong id="chessWalletBalance">ZMW 0.00</strong></div>
-          <button class="chess-hub-btn primary" data-action="chessDeposit"><i class="fas fa-plus"></i> Deposit ZMW 100</button>
+          <div><span>Wallet balance (entry fees and prizes use your main wallet)</span><strong id="chessWalletBalance">ZMW 0.00</strong></div>
+          <button class="chess-hub-btn primary" data-action="chessDeposit"><i class="fas fa-plus"></i> Top up wallet</button>
         </div>
         <table class="chess-hub-tx-table">
           <thead><tr><th>Date</th><th>Type</th><th>Description</th><th>Amount</th><th>Status</th></tr></thead>
@@ -5115,7 +5117,7 @@
         <div class="chess-hub-empty" id="chessTxEmpty"><i class="fas fa-receipt"></i><p>No transactions yet</p></div>
       </div>
 
-      <div class="chess-hub-panel" data-chess-panel="play" role="tabpanel">
+      <div class="chess-hub-panel" data-chess-panel="play" role="tabpanel" hidden>
   <div class="chess-hub-play">
 
     <!-- ── Main play area ──────────────────────────────────── -->
@@ -8747,6 +8749,7 @@
             integrity="sha512-XMVd28F1oH/O71fzwBnV7HucLxVwtxf26XV8P4wPk26EDxuGZ91N8bsOttmnomcCD3CS5ZMRL50H0GgOHvegtg=="
             crossorigin="anonymous" referrerpolicy="no-referrer"></script>
     <script src="js/app.js" defer></script>
+    <script src="js/chess-hub.js" defer></script>
     <script src="js/mobile-partners.js" defer></script>
     <script src="js/advert-hub.js" defer></script>
     <script src="js/advert-banner-detail.js" defer></script>

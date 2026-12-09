@@ -6,6 +6,7 @@ process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'a'.repeat(40);
 process.env.JWT_REFRESH_SECRET = 'b'.repeat(40);
 process.env.RATE_LIMIT_MAX = '100000';
+process.env.AUTH_RATE_LIMIT_MAX = '100000';
 process.env.UPLOAD_DIR = process.env.UPLOAD_DIR || 'uploads-test';
 
 const mongoose = require('mongoose');

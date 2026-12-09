@@ -289,6 +289,36 @@
       }))
     },
 
+    chess: {
+      title: 'Chess tournaments',
+      hint: 'Games are played off the site, so you record the final placings here. Prizes go to the winners’ wallets once; cancelling refunds every entry fee.',
+      filters: [['', 'Needs action'], ['registering', 'Registering'], ['active', 'In progress'], ['finished', 'Finished'], ['cancelled', 'Cancelled']],
+      load: (f) => call('/chess/admin/tournaments' + (f ? `?status=${f}` : '')).then((r) => r.items),
+      columns: [
+        ['Starts', (t) => when(t.startTime)],
+        ['Tournament', (t) => `${t.name} (${t.code})`],
+        ['Organiser', (t) => person(t.organizer)],
+        ['Players', (t) => `${t.playerCount}/${t.maxPlayers}`],
+        ['Entry', (t) => (t.entryFee ? money(t.entryFee, t.currency) : 'Free')],
+        ['Fees paid / prize pool', (t) => `${money(t.pot, t.currency)} / ${money(t.prizePool, t.currency)}`],
+        ['Status', (t) => t.status + (t.unpaidPayouts ? ` (${t.unpaidPayouts} payout(s) failed)` : '')],
+        ['Results', (t) => (t.results || []).map((r) => `${r.place}. ${r.name}${r.amount ? ' ' + money(r.amount, t.currency) : ''}`).join(', ')]
+      ],
+      actions: (t) => {
+        const out = [];
+        const key = encodeURIComponent(t.code);
+        if (t.status === 'registering') out.push({ label: 'Start', kind: 'ok', noNote: true, confirm: `Start "${t.name}" now? Players can no longer withdraw.`,
+          run: () => call(`/chess/tournaments/${key}/start`, 'POST') });
+        if (t.status === 'active') out.push({ label: 'Record results', kind: 'ok', custom: () => chessResultsForm(t) });
+        if (t.status === 'finished' && t.unpaidPayouts) out.push({ label: 'Retry payouts', kind: 'ok', noNote: true, confirm: 'Retry the failed prize payouts?',
+          run: () => call(`/chess/tournaments/${key}/finish`, 'POST', {}) });
+        if (t.status === 'registering' || t.status === 'active') out.push({ label: 'Cancel & refund', kind: 'bad', noNote: true,
+          confirm: `Cancel "${t.name}" and refund ${money(t.pot, t.currency)} of entry fees?`,
+          run: () => call(`/chess/tournaments/${key}/cancel`, 'POST') });
+        return out;
+      }
+    },
+
     users: {
       title: 'Users',
       hint: 'Deactivating an account signs it out everywhere.',
@@ -323,6 +353,40 @@
           run: () => call(`/users/admin/users/${id(u)}/active`, 'PATCH', { active: false }) }]
     }
   };
+
+  /* ---------- chess results form ---------- */
+  function chessResultsForm(t) {
+    const host = $('admExtra');
+    host.replaceChildren();
+    const places = Math.max(1, (t.prizes || []).length);
+    const options = () => [el('option', { value: '', text: 'Choose player…' }), ...t.playerList.map((p) => el('option', { value: p.id, text: p.name }))];
+    const rows = Array.from({ length: places }, (_, i) => {
+      const prize = t.prizes && t.prizes[i];
+      return el('label', {}, [`Place ${i + 1}${prize ? ` — ${money(prize.amount, t.currency)}` : ''} `, el('select', { name: `p${i}`, required: true }, options())]);
+    });
+    const form = el('form', { class: 'adm-card adm-inline-form' }, [
+      el('h3', { text: `Results: ${t.name} (${t.code})` }),
+      ...rows,
+      el('button', { type: 'submit', class: 'adm-btn', text: 'Record results & pay prizes' }),
+      el('button', { type: 'button', class: 'adm-btn adm-btn-ghost', text: 'Close', on: { click: () => host.replaceChildren() } })
+    ]);
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const standings = rows.map((r) => r.querySelector('select').value);
+      if (standings.some((v) => !v)) return toast('Choose a player for every place', true);
+      if (new Set(standings).size !== standings.length) return toast('Each player can only take one place', true);
+      const names = standings.map((id, i) => `${i + 1}. ${t.playerList.find((p) => p.id === id).name}`).join('\n');
+      if (!window.confirm(`Record these results and pay the prizes? This cannot be undone.\n\n${names}`)) return;
+      try {
+        const r = await call(`/chess/tournaments/${encodeURIComponent(t.code)}/finish`, 'POST', { standings });
+        toast(r.message || 'Results recorded');
+        host.replaceChildren();
+        load();
+      } catch (e) { toast(e.message, true); }
+    });
+    host.appendChild(form);
+    form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
 
   /* ---------- bet event creation form ---------- */
   function renderEventForm(host, reload) {
@@ -429,6 +493,7 @@
   }
 
   async function runAction(action, btn) {
+    if (action.custom) return action.custom();
     let note;
     if (action.noNote) {
       if (action.confirm && !window.confirm(action.confirm)) return;

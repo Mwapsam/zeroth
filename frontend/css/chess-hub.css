@@ -1118,3 +1118,12 @@
 .chess-hub-side-card li strong { color: var(--zbs-ink); }
 .chess-hub-full { width: 100%; margin-top: 6px; }
 .chess-hub-controls { display: flex; gap: 6px; }
+/* ---------- Tournaments backed by the API ---------- */
+.chess-hub-tx-table td.pos { color: #1f7a3d; font-weight: 700; }
+.chess-hub-tx-table td.neg { color: #a12828; font-weight: 700; }
+#chessHubModal .bet-place-status.ok { background: #e6f7ec; color: #145c2e; padding: 10px 14px; border-radius: 9px; margin-top: 12px; }
+#chessHubModal .bet-place-status.error { background: #fde8e8; color: #a12828; padding: 10px 14px; border-radius: 9px; margin-top: 12px; }
+.chess-hub-card .chess-hub-form-actions .chess-hub-btn { flex: 1 1 auto; }
+.chess-hub-card-name small { color: #1f7a3d; font-weight: 600; }
+.chess-hub-loading { color: #667; padding: 12px 0; }
+.bet-chess-secondary { background: #fff !important; color: #1f7a3d !important; border-color: #1f7a3d !important; margin-left: 8px; }

@@ -24,7 +24,7 @@ module.exports = [
     ignores: [
       '**/node_modules/**', 'backend/uploads/**', 'backend/uploads-test/**', 'backend/coverage/**',
       // Unfinished work that index.html does not load yet (see README "Unfinished features").
-      'frontend/js/bet-hub.js', 'frontend/js/chess-hub.js', 'frontend/js/chess-live-board.js',
+      'frontend/js/bet-hub.js', 'frontend/js/chess-live-board.js',
       'frontend/js/controller.js', 'frontend/js/api-client.js',
       // Separate prototype API, not deployed
       'zbs-api/**'

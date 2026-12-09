@@ -1,501 +1,422 @@
 /* ================================================================
-   CHESS TOURNAMENT HUB
-   - Formats: bullet, blitz, classical
-   - Equal entry fee per player
-   - Auto prize distribution (top N)
-   - Shareable join links
+   CHESS TOURNAMENTS (#chessHubModal)
+   - All data comes from /api/chess; nothing is kept in localStorage.
+   - Entry fees are paid from the main wallet and refunded if the
+     player withdraws before the start or the tournament is cancelled.
+   - Prizes are paid to the wallet once an admin records the placings.
    ================================================================ */
 (function () {
     'use strict';
 
-    const CHESS = {
-        tournaments: [],
-        myTournaments: [],
-        wallet: { balance: 0, transactions: [] },
-        currentUser: null,
-        apiBase: document.querySelector('meta[name="api-base"]')?.content || '',
-        pollTimer: null
-    };
-
-    /* ---------- Helpers ---------- */
     const $ = (sel, ctx = document) => ctx.querySelector(sel);
     const $$ = (sel, ctx = document) => [...ctx.querySelectorAll(sel)];
-    const fmt = (n) => `ZMW ${Number(n || 0).toFixed(2)}`;
-    const uid = (p = 'ZBS-CHESS') =>
-        `${p}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const money = (n, cur) => `${cur || 'ZMW'} ${Number(n || 0).toFixed(2)}`;
+    const api = () => window.API;
+    const errText = (e, fb) => (api() && api().errorMessage ? api().errorMessage(e, fb) : (e && e.message) || fb);
 
-    function toast(msg, type = 'info') {
-        const el = $('#advert-hub-toast') || document.body.appendChild(
-            Object.assign(document.createElement('div'), { id: 'advert-hub-toast' })
-        );
-        el.textContent = msg;
-        el.className = `chess-toast chess-toast--${type} show`;
-        el.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);' +
-            'background:#143d24;color:#fff;padding:12px 22px;border-radius:10px;' +
-            'font:600 .85rem system-ui;z-index:100000;box-shadow:0 8px 24px rgba(0,0,0,.3);';
-        clearTimeout(toast._t);
-        toast._t = setTimeout(() => { el.style.opacity = '0'; }, 2600);
+    const FORMAT_LABEL = { bullet: '⚡ Bullet', blitz: '🔥 Blitz', classical: '♟️ Classical' };
+    const STATUS_LABEL = { registering: 'Registering', active: 'In progress', finished: 'Finished', cancelled: 'Cancelled' };
+    const STATUS_PILL = { registering: 'open', active: 'live', finished: 'done', cancelled: 'done' };
+    const SPLITS = { 'top3-50-30-20': [50, 30, 20], 'top3-60-25-15': [60, 25, 15], top5: [40, 25, 15, 10, 10], wta: [100] };
+    const PLATFORM_FEE_PCT = 10;
+    const PLACE = ['🥇 1st', '🥈 2nd', '🥉 3rd', '4th', '5th'];
+
+    const state = { lobby: [], mine: [], expanded: new Set(), lastCreated: null };
+
+    function toast(msg) {
+        if (typeof window.showToast === 'function') return window.showToast(msg);
+        if (api() && api().toast) return api().toast(msg);
+        alert(msg); // eslint-disable-line no-alert
     }
 
-    /* ---------- Prize calculation ---------- */
-    function calcPrizes(entryFee, maxPlayers, structure) {
-        const pool = Number(entryFee) * Number(maxPlayers);
-        const splits = {
-            'top3-50-30-20': [0.5, 0.3, 0.2],
-            'top3-60-25-15': [0.6, 0.25, 0.15],
-            'top5': [0.4, 0.25, 0.15, 0.1, 0.1],
-            'winner-takes-all': [1]
-        }[structure] || [0.5, 0.3, 0.2];
-
-        return splits.map((pct, i) => ({
-            place: i + 1,
-            pct: Math.round(pct * 100),
-            amount: +(pool * pct).toFixed(2)
-        }));
+    function status(el, msg, ok) {
+        if (!el) return;
+        el.hidden = !msg;
+        el.textContent = msg || '';
+        el.classList.toggle('ok', !!ok);
+        el.classList.toggle('error', ok === false);
     }
 
-    function renderPrizePreview() {
-        const fee = parseFloat($('#chessEntryFee')?.value || 0);
-        const max = parseInt($('#chessMaxPlayers')?.value || 16, 10);
-        const structure = $('#chessPrizeStructure')?.value || 'top3-50-30-20';
-        const preview = $('#chessPrizePreview');
-        if (!preview) return;
-
-        const pool = fee * max;
-        const prizes = calcPrizes(fee, max, structure);
-        preview.innerHTML = `
-            <div class="cpp-row"><span>💰 Total prize pool</span><strong>${fmt(pool)}</strong></div>
-            ${prizes.map(p => `
-                <div class="cpp-row">
-                    <span>${['🥇 1st', '🥈 2nd', '🥉 3rd', '4th', '5th'][p.place - 1] || p.place + 'th'} (${p.pct}%)</span>
-                    <strong>${fmt(p.amount)}</strong>
-                </div>`).join('')}
-            <div class="cpp-row" style="border-top:1px solid #cfe8d8;margin-top:6px;padding-top:6px;font-size:.78rem;color:#667;">
-                <span>Platform fee (10%)</span><span>${fmt(pool * 0.1)}</span>
-            </div>`;
+    function signedIn() {
+        if (api() && api().isLoggedIn()) return true;
+        toast('Please sign in first.');
+        if (typeof window.openLoginModal === 'function') window.openLoginModal();
+        return false;
     }
 
-    /* ---------- Tournament card ---------- */
-    function tournamentCard(t) {
-        const fmtLabel = { bullet: '⚡ Bullet', blitz: '🔥 Blitz', classical: '♟️ Classical' }[t.format] || t.format;
-        const start = new Date(t.startTime).toLocaleString();
-        const spotsLeft = t.maxPlayers - (t.players?.length || 0);
-        return `
-        <div class="chess-tournament-card" data-id="${t.id}">
-            <div class="ctc-header">
-                <h4>${t.name}</h4>
-                <span class="ctc-format ${t.format}">${fmtLabel}</span>
-            </div>
-            <div class="ctc-meta">
-                <span><i class="fas fa-clock"></i> ${start}</span>
-                <span><i class="fas fa-users"></i> ${t.players?.length || 0}/${t.maxPlayers} players</span>
-                <span><i class="fas fa-trophy"></i> ${t.rounds} rounds</span>
-                <span><i class="fas fa-coins"></i> Entry: ${fmt(t.entryFee)}</span>
-            </div>
-            <div class="ctc-prize">🏆 Prize Pool: ${fmt(t.prizePool)}</div>
-            <div class="ctc-actions">
-                <button class="chess-btn chess-btn-primary" data-action="chessJoinTournament" data-id="${t.id}"
-                    ${spotsLeft <= 0 ? 'disabled' : ''}>
-                    <i class="fas fa-sign-in-alt"></i> ${t.entryFee > 0 ? `Join — ${fmt(t.entryFee)}` : 'Join Free'}
-                </button>
-                <button class="chess-btn chess-btn-outline" data-action="chessViewTournament" data-id="${t.id}">
-                    <i class="fas fa-info-circle"></i> Details
-                </button>
-            </div>
-        </div>`;
+    /* ---------------- modal + tabs ---------------- */
+    function showTab(name) {
+        $$('#chessHubModal .chess-hub-tab').forEach((t) => {
+            const on = t.dataset.chessTab === name;
+            t.classList.toggle('active', on);
+            t.setAttribute('aria-selected', String(on));
+        });
+        $$('#chessHubModal .chess-hub-panel').forEach((p) => p.classList.toggle('active', p.dataset.chessPanel === name));
+        if (name === 'lobby') loadLobby();
+        if (name === 'mine') loadMine();
+        if (name === 'wallet') loadWallet();
+        if (name === 'create') renderPrizePreview();
+    }
+
+    function open(joinCode) {
+        const modal = $('#chessHubModal');
+        if (!modal) return;
+        modal.hidden = false;
+        modal.removeAttribute('hidden');
+        modal.classList.add('open');
+        document.body.style.overflow = 'hidden';
+        if (joinCode) {
+            showTab('join');
+            $('#chessJoinCode').value = joinCode;
+        } else {
+            showTab('lobby');
+        }
+    }
+
+    function close() {
+        const modal = $('#chessHubModal');
+        if (!modal) return;
+        modal.classList.remove('open');
+        modal.hidden = true;
+        document.body.style.overflow = '';
+    }
+
+    /* ---------------- lobby ---------------- */
+    async function loadLobby() {
+        const grid = $('#chessTournamentGrid');
+        if (!grid) return;
+        grid.innerHTML = '<p class="chess-hub-loading">Loading tournaments…</p>';
+        try {
+            const r = await api().request('/chess/tournaments', {
+                auth: api().isLoggedIn(),
+                query: { status: $('#chessFilterStatus')?.value || 'registering', format: $('#chessFilterFormat')?.value || undefined }
+            });
+            state.lobby = r.items || [];
+        } catch (e) {
+            grid.innerHTML = '';
+            state.lobby = [];
+            toast('Could not load tournaments: ' + errText(e, 'network error'));
+        }
+        renderLobby();
+    }
+
+    function feeMatches(t) {
+        const f = $('#chessFilterFee')?.value;
+        if (f === 'free') return t.entryFee === 0;
+        if (f === 'low') return t.entryFee > 0 && t.entryFee <= 50;
+        if (f === 'mid') return t.entryFee > 50 && t.entryFee <= 200;
+        if (f === 'high') return t.entryFee > 200;
+        return true;
     }
 
     function renderLobby() {
         const grid = $('#chessTournamentGrid');
-        const empty = $('#chessLobbyEmpty');
-        if (!grid) return;
-
-        const format = $('#chessFilterFormat')?.value;
-        const feeRange = $('#chessFilterFee')?.value;
-        const status = $('#chessFilterStatus')?.value || 'upcoming';
-
-        let list = CHESS.tournaments.filter(t => {
-            if (format && t.format !== format) return false;
-            if (status === 'upcoming' && t.status !== 'upcoming') return false;
-            if (status === 'live' && t.status !== 'live') return false;
-            if (status === 'finished' && t.status !== 'finished') return false;
-            if (feeRange === 'free' && t.entryFee !== 0) return false;
-            if (feeRange === 'low' && !(t.entryFee > 0 && t.entryFee <= 50)) return false;
-            if (feeRange === 'mid' && !(t.entryFee > 50 && t.entryFee <= 200)) return false;
-            if (feeRange === 'high' && !(t.entryFee > 200)) return false;
-            return true;
-        });
-
-        grid.innerHTML = list.map(tournamentCard).join('');
-        empty.hidden = list.length > 0;
+        const list = state.lobby.filter(feeMatches);
+        grid.innerHTML = list.map((t) => card(t)).join('');
+        $('#chessLobbyEmpty').hidden = list.length > 0;
     }
 
-    /* ---------- Create tournament ---------- */
-    function handleCreate(e) {
+    function prizeRows(t) {
+        const prizes = t.prizes && t.prizes.length ? t.prizes : [];
+        if (!t.entryFee) return '<div><span>Prizes</span><b>Free entry, no cash prizes</b></div>';
+        if (!prizes.length) return `<div><span>Prize pool if full</span><b>${money(t.maxPrizePool, t.currency)}</b></div>`;
+        return prizes.map((p) => `<div><span>${PLACE[p.place - 1] || p.place + 'th'}</span><b>${money(p.amount, t.currency)}</b></div>`).join('');
+    }
+
+    function card(t) {
+        const pct = Math.round((t.playerCount / t.maxPlayers) * 100);
+        const full = t.playerCount >= t.maxPlayers;
+        const open = t.status === 'registering' && new Date(t.startTime) > new Date();
+        const expanded = state.expanded.has(t.id);
+        const actions = [];
+        if (open && !t.joined) {
+            actions.push(`<button type="button" class="chess-hub-btn primary" data-action="chessJoin" data-code="${esc(t.code)}" ${full ? 'disabled' : ''}>
+                <i class="fas fa-sign-in-alt"></i> ${full ? 'Full' : t.entryFee > 0 ? `Join — ${money(t.entryFee, t.currency)}` : 'Join free'}</button>`);
+        }
+        if (open && t.joined) {
+            actions.push(`<button type="button" class="chess-hub-btn ghost" data-action="chessLeave" data-code="${esc(t.code)}"><i class="fas fa-sign-out-alt"></i> Withdraw${t.entryFee > 0 ? ' & refund' : ''}</button>`);
+        }
+        if (t.isOrganizer && t.status === 'registering') {
+            actions.push(`<button type="button" class="chess-hub-btn primary" data-action="chessStart" data-code="${esc(t.code)}" ${t.playerCount < 2 ? 'disabled title="Needs at least 2 players"' : ''}><i class="fas fa-play"></i> Start</button>`);
+            actions.push(`<button type="button" class="chess-hub-btn ghost" data-action="chessCancel" data-code="${esc(t.code)}"><i class="fas fa-ban"></i> Cancel</button>`);
+        }
+        actions.push(`<button type="button" class="chess-hub-btn ghost" data-action="chessDetails" data-id="${esc(t.id)}" aria-expanded="${expanded}"><i class="fas fa-info-circle"></i> ${expanded ? 'Hide' : 'Details'}</button>`);
+
+        const results = (t.results || []).length
+            ? `<div class="chess-hub-prize">${t.results.map((r) => `<div><span>${PLACE[r.place - 1] || r.place + 'th'} ${esc(r.name)}${r.me ? ' (you)' : ''}</span><b>${r.amount ? money(r.amount, t.currency) : '—'}</b></div>`).join('')}</div>`
+            : '';
+        const details = expanded ? `
+            <div class="chess-hub-prize">
+                <div><span>Join code</span><b>${esc(t.code)}</b></div>
+                <div><span>Entry fees collected</span><b>${money(t.pot, t.currency)}</b></div>
+                <div><span>Platform fee</span><b>${t.platformFeePct}%</b></div>
+                ${prizeRows(t)}
+            </div>
+            <div class="chess-hub-card-rows"><div><span>Players</span><b>${t.players.length ? t.players.map((p) => esc(p.name) + (p.me ? ' (you)' : '')).join(', ') : 'None yet'}</b></div></div>` : '';
+
+        return `
+        <article class="chess-hub-card" data-id="${esc(t.id)}">
+            <div class="chess-hub-card-top">
+                <span class="chess-hub-card-fmt">${esc(FORMAT_LABEL[t.format] || t.format)}</span>
+                <span class="chess-hub-badge-pill ${STATUS_PILL[t.status] || ''}">${esc(STATUS_LABEL[t.status] || t.status)}</span>
+            </div>
+            <div class="chess-hub-card-name">${esc(t.name)}${t.joined ? ' <small>· joined</small>' : ''}</div>
+            <div class="chess-hub-card-rows">
+                <div><span>Starts</span><b>${esc(new Date(t.startTime).toLocaleString())}</b></div>
+                <div><span>Players</span><b>${t.playerCount}/${t.maxPlayers}</b></div>
+                <div><span>Entry</span><b>${t.entryFee > 0 ? money(t.entryFee, t.currency) : 'Free'}</b></div>
+                <div><span>Prize pool</span><b>${money(t.prizePool, t.currency)}${t.status === 'registering' && t.entryFee > 0 ? ` <small>(up to ${money(t.maxPrizePool, t.currency)})</small>` : ''}</b></div>
+            </div>
+            <div class="chess-hub-card-bar" aria-hidden="true"><span style="width:${pct}%"></span></div>
+            ${results}
+            ${details}
+            <div class="chess-hub-form-actions">${actions.join('')}</div>
+        </article>`;
+    }
+
+    /* ---------------- actions ---------------- */
+    async function act(path, okMsg, btn) {
+        if (!signedIn()) return null;
+        if (btn) btn.disabled = true;
+        try {
+            const r = await api().request(path, { method: 'POST' });
+            toast(r.message || okMsg);
+            window.dispatchEvent(new CustomEvent('zbs:wallet-changed'));
+            return r;
+        } catch (e) {
+            toast(errText(e, 'Something went wrong'));
+            return null;
+        } finally {
+            if (btn) btn.disabled = false;
+            refreshVisible();
+        }
+    }
+
+    function refreshVisible() {
+        const tab = $('#chessHubModal .chess-hub-tab.active')?.dataset.chessTab;
+        if (tab === 'mine') loadMine(); else if (tab === 'lobby') loadLobby();
+    }
+
+    function findTournament(code) {
+        return [...state.lobby, ...state.mine].find((t) => t.code === code);
+    }
+
+    function join(code, btn) {
+        const t = findTournament(code);
+        if (t && t.entryFee > 0 && !window.confirm(`Join "${t.name}"? ${money(t.entryFee, t.currency)} will be taken from your wallet. You can withdraw for a full refund until it starts.`)) return null;
+        return act(`/chess/tournaments/${encodeURIComponent(code)}/join`, 'Joined', btn);
+    }
+
+    /* ---------------- create ---------------- */
+    function renderPrizePreview() {
+        const box = $('#chessPrizePreview');
+        if (!box) return;
+        const fee = Math.max(0, parseFloat($('#chessEntryFee')?.value) || 0);
+        const max = parseInt($('#chessMaxPlayers')?.value || '16', 10);
+        const splits = SPLITS[$('#chessPrizeStructure')?.value] || SPLITS['top3-50-30-20'];
+        const pot = fee * max;
+        const pool = pot * (1 - PLATFORM_FEE_PCT / 100);
+        box.innerHTML = fee > 0 ? `
+            <div><span>Prize pool if all ${max} places fill</span><b>${money(pool)}</b></div>
+            ${splits.map((pct, i) => `<div><span>${PLACE[i]} (${pct}%)</span><b>${money(Math.floor(pool * pct) / 100)}</b></div>`).join('')}
+            <div><span>Platform fee (${PLATFORM_FEE_PCT}%)</span><span>${money(pot - pool)}</span></div>
+            <div><small>The real pool is the fees actually paid, so it is smaller if the tournament doesn't fill.</small></div>`
+            : '<div><span>Free tournament: no entry fee and no cash prizes.</span></div>';
+    }
+
+    async function create(e) {
         e.preventDefault();
-        const status = $('#chessCreateStatus');
-        const show = (msg, ok = true) => {
-            status.hidden = false;
-            status.textContent = msg;
-            status.style.cssText = `padding:10px 14px;border-radius:9px;margin-top:12px;font-size:.85rem;
-                background:${ok ? '#e6f7ec' : '#fde8e8'};color:${ok ? '#145c2e' : '#a12828'};`;
-        };
-
+        const out = $('#chessCreateStatus');
+        if (!signedIn()) return;
         const name = $('#chessName').value.trim();
-        const format = $('#chessFormat').value;
-        const maxPlayers = parseInt($('#chessMaxPlayers').value, 10);
-        const startTime = $('#chessStartTime').value;
-        const entryFee = parseFloat($('#chessEntryFee').value) || 0;
-        const prizeStructure = $('#chessPrizeStructure').value;
-        const rounds = $('#chessRounds').value;
-        const privacy = $('#chessPrivacy').value;
-        const password = $('#chessPassword').value;
-
-        if (!name || !format || !startTime) {
-            return show('Please fill in all required fields.', false);
-        }
-        if (new Date(startTime) <= new Date()) {
-            return show('Start time must be in the future.', false);
-        }
-
-        const t = {
-            id: uid(),
-            name,
-            format: format.replace(/\d+$/, ''), // bullet / blitz / classical
-            timeControl: format,
-            maxPlayers,
-            startTime,
-            entryFee,
-            prizeStructure,
-            rounds: rounds === 'knockout' ? 'knockout' : parseInt(rounds, 10),
-            privacy,
-            password: privacy === 'private' ? password : null,
-            status: 'upcoming',
-            players: [],
-            prizePool: +(entryFee * maxPlayers).toFixed(2),
-            prizes: calcPrizes(entryFee, maxPlayers, prizeStructure),
-            createdBy: CHESS.currentUser?.id || 'guest',
-            createdAt: new Date().toISOString()
-        };
-
-        CHESS.tournaments.unshift(t);
-        saveState();
-        renderLobby();
-        show('✅ Tournament created! Share the link below.', true);
-
-        // Show share link
-        const link = `${location.origin}${location.pathname}?chess=${t.id}`;
-        $('#chessShareLink').value = link;
-        $('#chessJoinCode').value = t.id;
-        setTimeout(() => $$('.chess-tab').find(b => b.dataset.chessTab === 'join')?.click(), 800);
-    }
-
-    /* ---------- Join tournament ---------- */
-    function joinTournament(id, password) {
-        const t = CHESS.tournaments.find(x => x.id === id);
-        if (!t) return toast('Tournament not found.', 'error');
-        if (t.status !== 'upcoming') return toast('Tournament has already started or finished.', 'error');
-        if (t.players.length >= t.maxPlayers) return toast('Tournament is full.', 'error');
-        if (t.password && t.password !== password) return toast('Incorrect password.', 'error');
-
-        const user = CHESS.currentUser || { id: 'guest', name: 'Guest' };
-        if (t.players.some(p => p.id === user.id)) return toast('You already joined.', 'info');
-
-        // Check wallet
-        if (t.entryFee > 0) {
-            if (CHESS.wallet.balance < t.entryFee) {
-                return toast(`Insufficient chess wallet balance. Need ${fmt(t.entryFee)}.`, 'error');
-            }
-            CHESS.wallet.balance -= t.entryFee;
-            CHESS.wallet.transactions.unshift({
-                date: new Date().toISOString(),
-                type: 'entry_fee',
-                description: `Entry fee — ${t.name}`,
-                amount: -t.entryFee,
-                status: 'completed'
+        const start = $('#chessStartTime').value;
+        if (!name) return status(out, 'Give the tournament a name.', false);
+        if (!start || new Date(start).getTime() < Date.now() + 5 * 60 * 1000) return status(out, 'Pick a start time at least 5 minutes from now.', false);
+        const btn = e.target.querySelector('[type="submit"]');
+        btn.disabled = true;
+        try {
+            const r = await api().request('/chess/tournaments', {
+                method: 'POST',
+                body: {
+                    name,
+                    format: $('#chessFormat').value,
+                    maxPlayers: Number($('#chessMaxPlayers').value),
+                    entryFee: Math.max(0, parseFloat($('#chessEntryFee').value) || 0),
+                    prizeStructure: $('#chessPrizeStructure').value,
+                    startTime: new Date(start).toISOString()
+                }
             });
+            state.lastCreated = r.tournament;
+            status(out, `Created. Join code ${r.tournament.code}. Share the link so players can join.`, true);
+            $('#chessShareLink').value = shareLink(r.tournament.code);
+            e.target.reset();
+            renderPrizePreview();
+            setTimeout(() => showTab('join'), 900);
+        } catch (err) {
+            status(out, errText(err, 'Could not create the tournament.'), false);
+        } finally {
+            btn.disabled = false;
         }
-
-        t.players.push({ id: user.id, name: user.name, joinedAt: new Date().toISOString() });
-        if (!CHESS.myTournaments.includes(t.id)) CHESS.myTournaments.push(t.id);
-
-        saveState();
-        renderLobby();
-        renderMyTournaments();
-        renderWallet();
-        toast(`✅ Joined "${t.name}"!`, 'success');
     }
 
-    /* ---------- Auto prize distribution ---------- */
-    function finishTournament(id, standings) {
-        // standings: [{ playerId, playerName, place }]
-        const t = CHESS.tournaments.find(x => x.id === id);
-        if (!t || t.status === 'finished') return;
-
-        t.status = 'finished';
-        t.finishedAt = new Date().toISOString();
-        t.standings = standings;
-
-        const pool = t.prizePool;
-        const platformFee = pool * 0.1;
-        const distributable = pool - platformFee;
-
-        standings.forEach(s => {
-            const prize = t.prizes.find(p => p.place === s.place);
-            if (!prize) return;
-            const amount = +(distributable * (prize.pct / 100)).toFixed(2);
-
-            // Credit winner's chess wallet (if current user is the winner, update live)
-            const me = CHESS.currentUser || { id: 'guest', name: 'Guest' };
-            if (s.playerId === me.id) {
-                CHESS.wallet.balance += amount;
-                CHESS.wallet.transactions.unshift({
-                    date: new Date().toISOString(),
-                    type: 'prize',
-                    description: `Prize — ${t.name} (${s.place}${['st','nd','rd'][s.place-1]||'th'} place)`,
-                    amount: +amount,
-                    status: 'completed'
-                });
-            }
-            s.prizeAmount = amount;
-        });
-
-        saveState();
-        renderLobby();
-        renderMyTournaments();
-        renderWallet();
-        toast(`🏆 Tournament "${t.name}" finished. Prizes distributed!`, 'success');
+    function shareLink(code) {
+        return `${location.origin}${location.pathname}?chess=${encodeURIComponent(code)}`;
     }
 
-    /* ---------- Render My Tournaments ---------- */
-    function renderMyTournaments() {
+    function codeFrom(value) {
+        const v = String(value || '').trim();
+        if (!v) return '';
+        try {
+            if (/^https?:\/\//i.test(v)) return new URL(v).searchParams.get('chess') || '';
+        } catch (_) { /* not a URL */ }
+        return v.toUpperCase();
+    }
+
+    /* ---------------- mine ---------------- */
+    async function loadMine() {
         const list = $('#chessMyList');
-        const empty = $('#chessMyEmpty');
         if (!list) return;
-
-        const my = CHESS.tournaments.filter(t => CHESS.myTournaments.includes(t.id));
-        list.innerHTML = my.map(t => `
-            <div class="chess-tournament-card" data-id="${t.id}">
-                <div class="ctc-header">
-                    <h4>${t.name}</h4>
-                    <span class="ctc-format ${t.format}">${t.format}</span>
-                </div>
-                <div class="ctc-meta">
-                    <span><i class="fas fa-clock"></i> ${new Date(t.startTime).toLocaleString()}</span>
-                    <span><i class="fas fa-flag-checkered"></i> Status: ${t.status}</span>
-                    ${t.standings ? `<span><i class="fas fa-trophy"></i> You placed #${(t.standings.find(s => s.playerId === (CHESS.currentUser?.id || 'guest'))?.place) || '—'}</span>` : ''}
-                </div>
-                ${t.status === 'live' ? `<button class="chess-btn chess-btn-primary" data-action="chessOpenBoard" data-id="${t.id}"><i class="fas fa-chess-board"></i> Play</button>` : ''}
-                ${t.status === 'finished' ? `<div class="ctc-prize">🏆 Prize pool was ${fmt(t.prizePool)}</div>` : ''}
-            </div>`).join('');
-
-        empty.hidden = my.length > 0;
-
-        const active = my.filter(t => t.status === 'live' || t.status === 'upcoming').length;
-        const completed = my.filter(t => t.status === 'finished').length;
-        const winnings = CHESS.wallet.transactions
-            .filter(tx => tx.type === 'prize')
-            .reduce((s, tx) => s + tx.amount, 0);
-        $('#chessMyActive').textContent = active;
-        $('#chessMyCompleted').textContent = completed;
-        $('#chessMyWinnings').textContent = fmt(winnings);
-    }
-
-    /* ---------- Render Wallet ---------- */
-    function renderWallet() {
-        $('#chessWalletBalance').textContent = fmt(CHESS.wallet.balance);
-        const tbody = $('#chessTxBody');
-        const empty = $('#chessTxEmpty');
-        if (!tbody) return;
-
-        tbody.innerHTML = CHESS.wallet.transactions.slice(0, 20).map(tx => `
-            <tr>
-                <td>${new Date(tx.date).toLocaleDateString()}</td>
-                <td>${tx.type.replace('_', ' ')}</td>
-                <td>${tx.description}</td>
-                <td style="color:${tx.amount >= 0 ? '#1f7a3d' : '#a12828'};font-weight:700;">
-                    ${tx.amount >= 0 ? '+' : ''}${fmt(tx.amount)}
-                </td>
-                <td>${tx.status}</td>
-            </tr>`).join('');
-        empty.hidden = CHESS.wallet.transactions.length > 0;
-    }
-
-    /* ---------- Persistence ---------- */
-    function saveState() {
+        if (!api().isLoggedIn()) {
+            list.innerHTML = '';
+            $('#chessMyEmpty').hidden = false;
+            return;
+        }
         try {
-            localStorage.setItem('zbs-chess-state', JSON.stringify({
-                tournaments: CHESS.tournaments,
-                myTournaments: CHESS.myTournaments,
-                wallet: CHESS.wallet
-            }));
-        } catch (_) {}
-    }
-    function loadState() {
-        try {
-            const raw = localStorage.getItem('zbs-chess-state');
-            if (raw) {
-                const s = JSON.parse(raw);
-                CHESS.tournaments = s.tournaments || [];
-                CHESS.myTournaments = s.myTournaments || [];
-                CHESS.wallet = s.wallet || { balance: 0, transactions: [] };
-            }
-        } catch (_) {}
+            const r = await api().request('/chess/tournaments/mine');
+            state.mine = r.items || [];
+            list.innerHTML = state.mine.map((t) => card(t)).join('');
+            $('#chessMyEmpty').hidden = state.mine.length > 0;
+            $('#chessMyActive').textContent = state.mine.filter((t) => ['registering', 'active'].includes(t.status)).length;
+            $('#chessMyCompleted').textContent = state.mine.filter((t) => t.status === 'finished').length;
+            $('#chessMyWinnings').textContent = money(r.winnings);
+        } catch (e) {
+            toast('Could not load your tournaments: ' + errText(e, 'network error'));
+        }
     }
 
-    /* ---------- Wire up events ---------- */
+    /* ---------------- wallet (the main wallet) ---------------- */
+    async function loadWallet() {
+        const body = $('#chessTxBody');
+        if (!body) return;
+        if (!api().isLoggedIn()) {
+            $('#chessWalletBalance').textContent = 'Sign in to see your balance';
+            body.innerHTML = '';
+            $('#chessTxEmpty').hidden = false;
+            return;
+        }
+        try {
+            const [w, txs] = await Promise.all([api().wallet.get(), api().wallet.transactions({ kind: 'chess', limit: 100 })]);
+            const wallet = w.wallet || w;
+            $('#chessWalletBalance').textContent = money(wallet.balance, wallet.currency);
+            const items = (txs.items || []).filter((t) => t.metadata && String(t.metadata.kind || '').startsWith('chess-'));
+            const kind = { 'chess-entry': 'Entry fee', 'chess-refund': 'Refund', 'chess-prize': 'Prize' };
+            body.innerHTML = items.map((t) => {
+                const k = t.metadata.kind;
+                const out = k === 'chess-entry';
+                return `<tr>
+                    <td>${esc(new Date(t.createdAt).toLocaleDateString())}</td>
+                    <td>${esc(kind[k] || k)}</td>
+                    <td>${esc(t.description)}</td>
+                    <td class="${out ? 'neg' : 'pos'}">${out ? '−' : '+'}${esc(money(t.amount, t.currency))}</td>
+                    <td>${esc(t.status)}</td>
+                </tr>`;
+            }).join('');
+            $('#chessTxEmpty').hidden = items.length > 0;
+        } catch (e) {
+            toast('Could not load your wallet: ' + errText(e, 'network error'));
+        }
+    }
+
+    function topUp() {
+        if (!signedIn()) return;
+        if (window.paymentGateway && typeof window.paymentGateway.open === 'function') {
+            window.paymentGateway.open({ mode: 'deposit', amount: 100, description: 'Wallet deposit' });
+        } else if (window.wallet && typeof window.wallet.open === 'function') {
+            window.wallet.open();
+        }
+    }
+
+    /* ---------------- wiring ---------------- */
     function bind() {
-        // Tabs
-        $$('.chess-tab').forEach(tab => tab.addEventListener('click', () => {
-            $$('.chess-tab').forEach(t => { t.classList.remove('active'); t.setAttribute('aria-selected', 'false'); });
-            tab.classList.add('active'); tab.setAttribute('aria-selected', 'true');
-            $$('.chess-panel').forEach(p => p.classList.remove('active'));
-            $(`.chess-panel[data-chess-panel="${tab.dataset.chessTab}"]`)?.classList.add('active');
-        }));
-
-        // Create form
-        $('#chessCreateForm')?.addEventListener('submit', handleCreate);
-        ['#chessEntryFee', '#chessMaxPlayers', '#chessPrizeStructure'].forEach(sel => {
-            $(sel)?.addEventListener('input', renderPrizePreview);
-            $(sel)?.addEventListener('change', renderPrizePreview);
-        });
-
-        // Privacy toggle
-        $('#chessPrivacy')?.addEventListener('change', e => {
-            $('#chessPasswordRow').hidden = e.target.value !== 'private';
-        });
-
-        // Filters
-        ['#chessFilterFormat', '#chessFilterFee', '#chessFilterStatus'].forEach(sel => {
-            $(sel)?.addEventListener('change', renderLobby);
-        });
-        $('#chessRefreshBtn')?.addEventListener('click', () => { loadState(); renderLobby(); toast('Refreshed.', 'info'); });
-
-        // Join by link
-        $('#chessJoinBtn')?.addEventListener('click', () => {
-            const val = $('#chessJoinCode').value.trim();
-            const id = val.includes('chess=') ? new URL(val).searchParams.get('chess') : val;
-            const password = prompt('Enter tournament password (if required):') || undefined;
-            joinTournament(id, password);
-        });
-
-        // Copy link
-        $('#chessCopyLinkBtn')?.addEventListener('click', () => {
-            const input = $('#chessShareLink');
-            input.select();
-            document.execCommand('copy');
-            toast('Link copied!', 'success');
-        });
-
-        // Delegated buttons
-        document.addEventListener('click', e => {
-            const btn = e.target.closest('[data-action]');
-            if (!btn) return;
-            const a = btn.dataset.action;
-            if (a === 'closeChess') {
-                $('#chessModal').hidden = true;
-                document.body.style.overflow = '';
-            }
-            if (a === 'chessJoinTournament') {
-                const t = CHESS.tournaments.find(x => x.id === btn.dataset.id);
-                if (t?.password) {
-                    const pw = prompt('Enter tournament password:');
-                    joinTournament(btn.dataset.id, pw);
-                } else {
-                    joinTournament(btn.dataset.id);
-                }
-            }
-            if (a === 'chessViewTournament') {
-                const t = CHESS.tournaments.find(x => x.id === btn.dataset.id);
-                if (t) alert(`${t.name}\nFormat: ${t.format}\nEntry: ${fmt(t.entryFee)}\nPrize pool: ${fmt(t.prizePool)}\nPlayers: ${t.players.length}/${t.maxPlayers}\nStart: ${new Date(t.startTime).toLocaleString()}`);
-            }
-            if (a === 'closeChessBoard') {
-                $('#chessBoardModal').hidden = true;
-            }
-        });
-
-        // Auto-open from URL (?chess=ZBS-CHESS-XXXX)
-        const params = new URLSearchParams(location.search);
-        if (params.get('chess')) {
-            setTimeout(() => openChessModal(params.get('chess')), 600);
-        }
-    }
-
-    function openChessModal(joinId) {
-        const modal = $('#chessModal');
+        const modal = $('#chessHubModal');
         if (!modal) return;
-        modal.hidden = false;
-        document.body.style.overflow = 'hidden';
-        loadState();
-        renderLobby();
-        renderMyTournaments();
-        renderWallet();
-        renderPrizePreview();
-        if (joinId) {
-            $$('.chess-tab').find(b => b.dataset.chessTab === 'join')?.click();
-            $('#chessJoinCode').value = joinId;
-        }
+
+        $$('.chess-hub-tab', modal).forEach((t) => t.addEventListener('click', () => showTab(t.dataset.chessTab)));
+        ['#chessFilterFormat', '#chessFilterStatus'].forEach((s) => $(s)?.addEventListener('change', loadLobby));
+        $('#chessFilterFee')?.addEventListener('change', renderLobby);
+        $('#chessCreateForm')?.addEventListener('submit', create);
+        $('#chessCreateForm')?.addEventListener('reset', () => setTimeout(renderPrizePreview, 0));
+        ['#chessEntryFee', '#chessMaxPlayers', '#chessPrizeStructure'].forEach((s) => {
+            $(s)?.addEventListener('input', renderPrizePreview);
+            $(s)?.addEventListener('change', renderPrizePreview);
+        });
+
+        // Clicks inside the modal only, so other hubs' data-action handlers are unaffected.
+        modal.addEventListener('click', async (e) => {
+            const btn = e.target.closest('[data-action]');
+            if (!btn || !modal.contains(btn)) return;
+            const code = btn.dataset.code;
+            switch (btn.dataset.action) {
+                case 'refreshChess': loadLobby(); break;
+                case 'chessJoin': join(code, btn); break;
+                case 'chessLeave':
+                    if (window.confirm('Withdraw from this tournament? Any entry fee is refunded to your wallet.')) act(`/chess/tournaments/${encodeURIComponent(code)}/leave`, 'Withdrawn', btn);
+                    break;
+                case 'chessStart':
+                    if (window.confirm('Start the tournament now? Registration closes and players can no longer withdraw.')) act(`/chess/tournaments/${encodeURIComponent(code)}/start`, 'Started', btn);
+                    break;
+                case 'chessCancel':
+                    if (window.confirm('Cancel this tournament? Every entry fee is refunded.')) act(`/chess/tournaments/${encodeURIComponent(code)}/cancel`, 'Cancelled', btn);
+                    break;
+                case 'chessDetails': {
+                    const id = btn.dataset.id;
+                    if (state.expanded.has(id)) state.expanded.delete(id); else state.expanded.add(id);
+                    const tab = $('#chessHubModal .chess-hub-tab.active')?.dataset.chessTab;
+                    if (tab === 'mine') $('#chessMyList').innerHTML = state.mine.map((t) => card(t)).join('');
+                    else renderLobby();
+                    break;
+                }
+                case 'joinChessTournament': {
+                    const out = $('#chessJoinStatus');
+                    const c = codeFrom($('#chessJoinCode').value);
+                    if (!c) return status(out, 'Enter a join code like T-1A2B3C, or paste the invite link.', false);
+                    if (!signedIn()) return;
+                    try {
+                        const r = await api().request(`/chess/tournaments/${encodeURIComponent(c)}`);
+                        state.lobby = [r.tournament, ...state.lobby.filter((t) => t.code !== r.tournament.code)];
+                        if (r.tournament.joined) return status(out, `You're already in "${r.tournament.name}".`, true);
+                        const res = await join(c, btn);
+                        if (res) status(out, res.message || 'Joined', true);
+                    } catch (err) {
+                        status(out, errText(err, 'Tournament not found'), false);
+                    }
+                    break;
+                }
+                case 'copyChessLink': {
+                    const v = $('#chessShareLink').value;
+                    if (!v) return toast('Create a tournament first to get a link.');
+                    try { await navigator.clipboard.writeText(v); toast('Link copied'); } catch (_) { $('#chessShareLink').select(); toast('Press Ctrl+C to copy'); }
+                    break;
+                }
+                case 'chessDeposit': topUp(); break;
+                default: break;
+            }
+        });
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && modal.classList.contains('open')) close();
+        });
+
+        // Invite links: ?chess=T-XXXXXX opens the Join tab with the code filled in.
+        const code = new URLSearchParams(location.search).get('chess');
+        if (code) setTimeout(() => open(codeFrom(code)), 600);
     }
 
-    /* ---------- Public API ---------- */
-    window.ZBSChess = {
-        open: openChessModal,
-        createTournament: (opts) => {
-            const t = Object.assign({
-                id: uid(), name: 'Quick Tournament', format: 'blitz', maxPlayers: 16,
-                startTime: new Date(Date.now() + 3600000).toISOString(),
-                entryFee: 10, prizeStructure: 'top3-50-30-20', rounds: 5,
-                privacy: 'public', players: [], status: 'upcoming',
-                prizePool: 160, prizes: calcPrizes(10, 16, 'top3-50-30-20'),
-                createdAt: new Date().toISOString()
-            }, opts);
-            CHESS.tournaments.unshift(t);
-            saveState();
-            renderLobby();
-            return t;
-        },
-        finishTournament,
-        joinTournament,
-        getState: () => CHESS
-    };
+    window.openChessHub = open;
+    window.closeChessHub = close;
+    window.ZBSChess = { open, close, reload: refreshVisible };
 
-    document.addEventListener('DOMContentLoaded', () => {
-        loadState();
-        bind();
-        // Seed demo data if empty
-        if (!CHESS.tournaments.length) {
-            CHESS.tournaments.push(
-                {
-                    id: uid(), name: 'Lusaka Blitz Open', format: 'blitz', timeControl: 'blitz',
-                    maxPlayers: 16, startTime: new Date(Date.now() + 3600000).toISOString(),
-                    entryFee: 20, prizeStructure: 'top3-50-30-20', rounds: 5, privacy: 'public',
-                    status: 'upcoming', players: [], prizePool: 320,
-                    prizes: calcPrizes(20, 16, 'top3-50-30-20'),
-                    createdBy: 'system', createdAt: new Date().toISOString()
-                },
-                {
-                    id: uid(), name: 'Bullet Friday Night', format: 'bullet', timeControl: 'bullet',
-                    maxPlayers: 32, startTime: new Date(Date.now() + 7200000).toISOString(),
-                    entryFee: 5, prizeStructure: 'winner-takes-all', rounds: 7, privacy: 'public',
-                    status: 'upcoming', players: [], prizePool: 160,
-                    prizes: calcPrizes(5, 32, 'winner-takes-all'),
-                    createdBy: 'system', createdAt: new Date().toISOString()
-                },
-                {
-                    id: uid(), name: 'Classical Masters', format: 'classical', timeControl: 'classical',
-                    maxPlayers: 8, startTime: new Date(Date.now() + 86400000).toISOString(),
-                    entryFee: 100, prizeStructure: 'top3-60-25-15', rounds: 3, privacy: 'public',
-                    status: 'upcoming', players: [], prizePool: 800,
-                    prizes: calcPrizes(100, 8, 'top3-60-25-15'),
-                    createdBy: 'system', createdAt: new Date().toISOString()
-                }
-            );
-            CHESS.wallet.balance = 500;
-            CHESS.wallet.transactions.push({
-                date: new Date().toISOString(), type: 'deposit',
-                description: 'Demo wallet top-up', amount: 500, status: 'completed'
-            });
-            saveState();
-        }
-    });
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+    else bind();
 })();

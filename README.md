@@ -25,6 +25,18 @@ Payments run in **manual mode**: there is no mobile-money or card provider yet.
 The provider adapter lives in `backend/services/paymentProvider.js`. A real provider
 (MTN, Airtel) plugs in there.
 
+## Chess tournaments
+
+- Any signed-in user can organise a tournament (bullet, blitz or classical; 8–64 players; entry fee 0–10,000).
+- Players join with the join code or invite link (`/?chess=T-XXXXXX`). The entry fee is taken from their wallet.
+  They can withdraw for a full refund until the tournament starts.
+- The organiser (or an admin) starts it once at least two players have joined.
+- Games are played off the site. An admin records the final placings in the admin console, and the prizes are paid to the
+  winners' wallets once.
+- Prize pool = entry fees actually paid − platform fee (`CHESS_PLATFORM_FEE_PCT`, default 10%). It is split by the chosen
+  structure. If fewer players enter than there are prize places, the places that exist share the pool in the same proportions.
+- Cancelling (the organiser before the start, or an admin any time before results) refunds every entry.
+
 ## Local development
 
 Requirements: Node 20+ and MongoDB 7. Alternatively, run MongoDB with Docker:
@@ -96,7 +108,7 @@ These files are in the repo but `index.html` does not load them yet:
 | File | What's missing before it can be loaded |
 |---|---|
 | `frontend/js/bet-hub.js` | Has a paste error near the end (`window.B…etHub`). It declares a top-level `fmt` that clashes with `app.js`, and it settles bets in the browser from a localStorage balance. Betting must go through `/api/bets` like the hub in `app.js`. |
-| `frontend/js/chess-hub.js`, `chess-live-board.js` | Chess tournaments. They look for `#chessModal` and `#chessLiveBoardModal` (the page has `#chessHubModal`), and entry fees and prizes use a browser-only demo balance. Tournaments need a backend (tournament model, entry-fee debits, prize payouts) before they can go live. Until then the Chess tab starts a 1-v-1 chess challenge through `/api/bets`. |
+| `frontend/js/chess-live-board.js` | Online play on the site (the hidden **Play** tab in the chess hub). It needs a real-time game server, for example WebSockets, plus move validation on the server, before results can come from the site itself. Until then tournament games are played elsewhere and an admin records the placings. |
 | `frontend/js/controller.js` | Opens and closes the same hubs `app.js` already handles, and calls `window.ZBSPayment`, which doesn't exist. |
 | `frontend/js/api-client.js`, `zbs-api/` | A separate prototype API. Loading `api-client.js` would replace `window.API` with a string and break every hub. |
 
@@ -122,6 +134,7 @@ role on every request, so a non-admin who finds the page gets nothing.
 | Applications | Tutor, ProHire, partner and other forms: review, approve, reject | `GET /api/applications`, `PATCH /api/applications/:id/status` |
 | Bet events | Create events, mark live, settle with a result (pays winners) or cancel (refunds) | `POST /api/bets/events`, `PATCH …/:id/status`, `POST …/:id/settle` or `/cancel` |
 | Game challenges | Record the result of a 1-v-1 game or refund it | `GET /api/bets/admin/open-games`, `POST /api/bets/games/:id/settle` |
+| Chess tournaments | Start, record the final placings (pays the prizes), retry failed payouts, cancel (refunds every entry) | `GET /api/chess/admin/tournaments`, `POST /api/chess/tournaments/:code/start`, `/finish`, `/cancel` |
 | Users | Search, change role, deactivate (signs the user out everywhere) | `GET /api/users/admin/users`, `PATCH …/:id/role`, `PATCH …/:id/active` |
 
 To create the first admin, promote an existing account in MongoDB:

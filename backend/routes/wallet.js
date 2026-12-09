@@ -1,3 +1,4 @@
+const escapeRegex = require('../utils/escapeRegex');
 const express = require('express');
 const { body, param } = require('express-validator');
 const router = express.Router();
@@ -23,6 +24,8 @@ router.get('/transactions', requireAuth, asyncHandler(async (req, res) => {
   const filter = { user: req.user._id };
   if (req.query.type) filter.type = String(req.query.type);
   if (req.query.status) filter.status = String(req.query.status);
+  // e.g. kind=chess matches chess-entry, chess-refund and chess-prize.
+  if (req.query.kind) filter['metadata.kind'] = { $regex: '^' + escapeRegex(String(req.query.kind).slice(0, 40)) };
 
   const [items, total] = await Promise.all([
     Transaction.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
