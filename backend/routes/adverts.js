@@ -6,7 +6,7 @@ const path = require('path');
 
 const Advert = require('../models/Advert');
 const walletBridge = require('../utils/walletBridge');
-const { requireAuth, optionalAuth } = require('../middleware/auth');
+const { requireAuth, optionalAuth, requireRole } = require('../middleware/auth');
 const { asyncHandler } = require('../middleware/errorHandler');
 const { handleValidation } = require('../middleware/validate');
 const { imageUpload } = require('../middleware/upload');
@@ -32,6 +32,12 @@ router.get(
     res.json({ success: true, items });
   })
 );
+
+router.get('/admin', requireAuth, requireRole('admin'), asyncHandler(async (req, res) => {
+  const status = ['pending', 'active', 'expired', 'rejected'].includes(req.query.status) ? req.query.status : 'pending';
+  const items = await Advert.find({ status }).populate('user', 'fullName phone email').sort({ createdAt: 1 }).limit(200);
+  res.json({ success: true, items });
+}));
 
 router.get('/my', requireAuth, asyncHandler(async (req, res) => {
   const items = await Advert.find({ user: req.user._id }).sort({ createdAt: -1 });

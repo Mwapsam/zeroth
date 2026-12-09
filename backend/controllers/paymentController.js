@@ -127,6 +127,21 @@ exports.reject = asyncHandler(async (req, res) => {
 });
 
 /* ============================================================
+   LIST ALL (admin): defaults to pending external payments
+   ============================================================ */
+exports.listAll = asyncHandler(async (req, res) => {
+    const { page, limit, skip } = paginate(req.query);
+    const filter = { status: String(req.query.status || 'pending') };
+    if (filter.status === 'pending') filter.method = { $ne: 'wallet' };
+    if (req.query.purpose) filter.purpose = String(req.query.purpose);
+    const [payments, total] = await Promise.all([
+        Payment.find(filter).populate('user', 'fullName phone email').skip(skip).limit(limit).sort({ createdAt: 1 }),
+        Payment.countDocuments(filter)
+    ]);
+    res.json({ success: true, total, page, limit, items: payments.map(toObj) });
+});
+
+/* ============================================================
    LIST MINE
    ============================================================ */
 exports.listMine = asyncHandler(async (req, res) => {

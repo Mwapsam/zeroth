@@ -272,6 +272,14 @@ exports.createGameChallenge = asyncHandler(async (req, res) => {
 /* ============================================================
    ADMIN: events + settlement
    ============================================================ */
+/** Admin: game challenges still waiting for a result. */
+exports.listOpenGames = asyncHandler(async (_req, res) => {
+    const items = await Bet.find({ mode: 'game', status: { $in: ['pending', 'matched', 'live'] } })
+        .populate('user', 'fullName phone').populate('opponent', 'fullName phone')
+        .sort({ createdAt: 1 }).limit(200);
+    res.json({ success: true, items });
+});
+
 exports.createEvent = asyncHandler(async (req, res) => {
     const b = req.body || {};
     const outcomes = (Array.isArray(b.outcomes) ? b.outcomes : [])

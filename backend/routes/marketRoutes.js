@@ -7,8 +7,9 @@
    ============================================================ */
 const router = require('express').Router();
 const ctrl = require('../controllers/marketController');
+const { MAX_PRODUCT_IMAGES } = ctrl;
 const { requireAuth, optionalAuth, requireRole } = require('../middleware/auth');
-const { kycUpload, KYC_DOCS } = require('../middleware/upload');
+const { kycUpload, KYC_DOCS, imageUpload } = require('../middleware/upload');
 
 /* Dispatcher (GET/POST /api/market?type=...) */
 router.get('/',  ctrl.list);
@@ -35,6 +36,7 @@ router.delete('/shops/:id',
 /* ---- Products (owner or admin) ---- */
 router.patch('/products/:id',  requireAuth, ctrl.updateProduct);
 router.delete('/products/:id', requireAuth, ctrl.deleteProduct);
+router.post('/products/:id/images', requireAuth, imageUpload.array('images', MAX_PRODUCT_IMAGES), ctrl.addProductImages);
 
 /* Vendor registration */
 router.post('/vendor/register', requireAuth,

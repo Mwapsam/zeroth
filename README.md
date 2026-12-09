@@ -85,6 +85,10 @@ Uploaded files live in the `uploads` volume. Identity documents (vendor and ProH
 applications) are stored under `uploads/kyc`, which is never served publicly. Admins
 download them through the API. Paid library PDFs are only served through the download route.
 
+`frontend/.dockerignore` keeps photos the site doesn't use (WhatsApp images and unused files in
+`images/Admin/`) out of the public web image. They stay in the repo. If you start using one of them
+on the page, remove its pattern there.
+
 ## Unfinished features
 
 These files are in the repo but `index.html` does not load them yet:
@@ -92,7 +96,7 @@ These files are in the repo but `index.html` does not load them yet:
 | File | What's missing before it can be loaded |
 |---|---|
 | `frontend/js/bet-hub.js` | Has a paste error near the end (`window.B…etHub`). It declares a top-level `fmt` that clashes with `app.js`, and it settles bets in the browser from a localStorage balance. Betting must go through `/api/bets` like the hub in `app.js`. |
-| `frontend/js/chess-hub.js`, `chess-live-board.js` | They look for `#chessModal` and `#chessLiveBoardModal`, but the page has `#chessHubModal`. The chess wallet is a browser-only demo balance. |
+| `frontend/js/chess-hub.js`, `chess-live-board.js` | Chess tournaments. They look for `#chessModal` and `#chessLiveBoardModal` (the page has `#chessHubModal`), and entry fees and prizes use a browser-only demo balance. Tournaments need a backend (tournament model, entry-fee debits, prize payouts) before they can go live. Until then the Chess tab starts a 1-v-1 chess challenge through `/api/bets`. |
 | `frontend/js/controller.js` | Opens and closes the same hubs `app.js` already handles, and calls `window.ZBSPayment`, which doesn't exist. |
 | `frontend/js/api-client.js`, `zbs-api/` | A separate prototype API. Loading `api-client.js` would replace `window.API` with a string and break every hub. |
 
@@ -100,18 +104,25 @@ New UI code that takes a payment should call `PaymentGateway.pay({ item, amount,
 from `payment-gateway.js`. It records the payment through the API, and `onSuccess` only runs once a
 payment is confirmed.
 
-## Admin tasks (API only for now)
+## Admin console
 
-There is no admin UI yet. Use an admin account's token with these endpoints:
+Open `/admin.html` (for example `https://zerothzm.com/admin.html`) and sign in with an account that has the
+`admin` role. The page is not linked from the public site and is marked `noindex`; the API enforces the
+role on every request, so a non-admin who finds the page gets nothing.
 
-| Task | Endpoint |
-|---|---|
-| Approve or reject deposits and withdrawals | `POST /api/wallet/admin/transactions/:id/approve` or `/reject` |
-| Vendor applications | `GET /api/market/vendor/requests`, `POST /api/market/vendor/:userId/approve` or `/reject`, `GET /api/market/vendor/:userId/documents/:doc` |
-| Share applications | `PATCH /api/shares/applications/:id` |
-| Loans | `PATCH /api/finance/loans/:id/review` |
-| Bets | `POST /api/bets/events`, `POST /api/bets/events/:id/settle` or `/cancel`, `POST /api/bets/games/:id/settle` |
-| Adverts (paid tiers) | `PATCH /api/adverts/:id` with `{ "status": "active" }` |
-| Entertainment uploads | `GET /api/entertainment/items/pending` |
-| Applications (tutor, ProHire, orders…) | `PATCH /api/applications/:id/status` |
-| Users | `PATCH /api/users/admin/users/:id/role`, `PATCH /api/users/admin/users/:id/active` |
+| Section | What you do there | API behind it |
+|---|---|---|
+| Wallet deposits & withdrawals | Approve a deposit once the money has arrived; approve a withdrawal after paying it out, or reject it to refund | `GET /api/wallet/admin/transactions`, `POST …/:id/approve` or `/reject` |
+| Payments | Confirm or reject mobile-money/bank/card payments; refund completed ones | `GET /api/payments/admin`, `POST /api/payments/:id/confirm`, `/reject`, `/refund` |
+| Vendor applications | View KYC documents, approve or reject | `GET /api/market/vendor/requests`, `POST /api/market/vendor/:userId/approve` or `/reject` |
+| Share applications | Approve, mark paid, complete (debits the wallet and issues shares) or reject | `GET /api/shares/applications`, `PATCH /api/shares/applications/:id` |
+| Loans | Approve, disburse (credits the wallet once), mark repaid/defaulted | `GET /api/finance/loans`, `PATCH /api/finance/loans/:id/review` |
+| Adverts | Activate (paid tiers only after payment), reject, take down | `GET /api/adverts/admin`, `PATCH /api/adverts/:id` |
+| Entertainment uploads | Approve or delete | `GET /api/entertainment/items/pending`, `PATCH …/items/:id/approve` |
+| Applications | Tutor, ProHire, partner and other forms: review, approve, reject | `GET /api/applications`, `PATCH /api/applications/:id/status` |
+| Bet events | Create events, mark live, settle with a result (pays winners) or cancel (refunds) | `POST /api/bets/events`, `PATCH …/:id/status`, `POST …/:id/settle` or `/cancel` |
+| Game challenges | Record the result of a 1-v-1 game or refund it | `GET /api/bets/admin/open-games`, `POST /api/bets/games/:id/settle` |
+| Users | Search, change role, deactivate (signs the user out everywhere) | `GET /api/users/admin/users`, `PATCH …/:id/role`, `PATCH …/:id/active` |
+
+To create the first admin, promote an existing account in MongoDB:
+`db.users.updateOne({ email: "you@example.com" }, { $set: { role: "admin" } })`.

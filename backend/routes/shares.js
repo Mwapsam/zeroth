@@ -71,6 +71,14 @@ router.get('/my-holdings', requireAuth, asyncHandler(async (req, res) => {
   res.json({ success: true, items });
 }));
 
+// Admin: list applications (default: those still waiting on a decision).
+router.get('/applications', requireAuth, requireRole('admin'), asyncHandler(async (req, res) => {
+  const status = req.query.status ? [String(req.query.status)] : ['pending', 'approved', 'paid'];
+  const items = await ShareApplication.find({ status: { $in: status } })
+    .populate('user', 'fullName phone email').sort({ createdAt: 1 }).limit(200);
+  res.json({ success: true, items });
+}));
+
 // Admin: review application.
 // Allowed transitions; 'completed' charges the wallet and issues shares exactly once.
 const SHARE_TRANSITIONS = {

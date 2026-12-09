@@ -147,6 +147,11 @@ const MarketHub = (() => {
         };
     }
 
+    function productImageUrl(src) {
+        if (!src) return '';
+        return window.API && typeof window.API.fileUrl === 'function' ? window.API.fileUrl(src) : src;
+    }
+
     function normalizeProduct(raw) {
         if (!raw || typeof raw !== 'object') return raw;
         return {
@@ -159,7 +164,7 @@ const MarketHub = (() => {
             unit:         raw.unit || '',
             deliveryCost: Number(raw.deliveryCost) || 0,
             commission:   Number(raw.commission) || 0,
-            image:        raw.image || '',
+            image:        productImageUrl(raw.image || (Array.isArray(raw.images) && raw.images[0]) || ''),
             barcode:      raw.barcode || null,
             createdAt:    raw.createdAt ? new Date(raw.createdAt).getTime() : Date.now()
         };
@@ -497,6 +502,7 @@ const MarketHub = (() => {
                         <i class="fas fa-user-check"></i> Your product
                     </span>` : ''}
 
+                ${p.image ? `<img class="market-product-img" src="${escapeHtml(p.image)}" alt="" loading="lazy">` : ''}
                 <div class="market-product-name">${escapeHtml(p.name)}</div>
                 ${p.category
                     ? `<div class="market-product-cat">${escapeHtml(p.category)}</div>`
@@ -1245,6 +1251,73 @@ const MarketHub = (() => {
     /* ================================================================
        CREATE PRODUCT (from Vendor tab)
        ================================================================ */
+    /* ---------- product photo picker (#mkImageDrop) ---------- */
+    const productImages = {
+        MAX: 5,
+        MAX_BYTES: 5 * 1024 * 1024,
+        files: [],
+        urls: [],
+        bind() {
+            const drop = $('#mkImageDrop');
+            const input = $('#mkImageInput');
+            if (!drop || !input || drop.dataset.bound) return;
+            drop.dataset.bound = '1';
+            drop.addEventListener('click', (e) => {
+                if (e.target.closest('.mk-image-remove')) return;
+                input.click();
+            });
+            drop.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); }
+            });
+            input.addEventListener('change', () => { this.add(Array.from(input.files || [])); input.value = ''; });
+            drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('is-dragover'); });
+            drop.addEventListener('dragleave', () => drop.classList.remove('is-dragover'));
+            drop.addEventListener('drop', (e) => {
+                e.preventDefault();
+                drop.classList.remove('is-dragover');
+                this.add(Array.from((e.dataTransfer && e.dataTransfer.files) || []));
+            });
+            $('#mkImagePreviewGrid')?.addEventListener('click', (e) => {
+                const btn = e.target.closest('.mk-image-remove');
+                if (!btn) return;
+                e.stopPropagation();
+                const i = Number(btn.dataset.index);
+                URL.revokeObjectURL(this.urls[i]);
+                this.files.splice(i, 1);
+                this.urls.splice(i, 1);
+                this.render();
+            });
+        },
+        add(list) {
+            let skipped = 0;
+            list.forEach((f) => {
+                if (!/^image\/(jpeg|png|webp|gif)$/.test(f.type) || f.size > this.MAX_BYTES || this.files.length >= this.MAX) { skipped++; return; }
+                this.files.push(f);
+                this.urls.push(URL.createObjectURL(f));
+            });
+            if (skipped) toast(`⚠️ ${skipped} file(s) skipped: JPG, PNG, WEBP or GIF up to 5 MB, max ${this.MAX}`);
+            this.render();
+        },
+        clear() {
+            this.urls.forEach((u) => URL.revokeObjectURL(u));
+            this.files = [];
+            this.urls = [];
+            this.render();
+        },
+        render() {
+            const grid = $('#mkImagePreviewGrid');
+            const placeholder = $('#mkImagePlaceholder');
+            if (!grid) return;
+            grid.hidden = !this.files.length;
+            if (placeholder) placeholder.hidden = this.files.length >= this.MAX;
+            grid.innerHTML = this.urls.map((u, i) => `
+                <div class="mk-image-thumb">
+                    <img src="${escapeHtml(u)}" alt="">
+                    <button type="button" class="mk-image-remove" data-index="${i}" aria-label="Remove photo">&times;</button>
+                </div>`).join('');
+        }
+    };
+
     async function createProduct(e) {
         e.preventDefault();
         const user = getCurrentUser();
@@ -1256,8 +1329,12 @@ const MarketHub = (() => {
             category:  $('#marketProductCategory').value.trim(),
             price:     parseFloat($('#marketProductPrice').value),
             stock:     parseInt($('#marketProductStock').value) || 0,
-            unit:      $('#marketProductUnit').value.trim()
+            unit:      $('#marketProductUnit').value.trim(),
+            imageUrl:  ($('#mkImageUrl')?.value || '').trim() || undefined
         };
+        if (product.imageUrl && !/^https:\/\//i.test(product.imageUrl)) {
+            return toast('❌ Image links must start with https://');
+        }
 
         if (!product.shopId || !product.name || !(product.price >= 0) || product.stock < 0) {
             return toast('❌ Fill all required fields');
@@ -1269,8 +1346,9 @@ const MarketHub = (() => {
             submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Adding…';
         }
 
+        let created;
         try {
-            await window.API.market.createProduct(product);
+            created = await window.API.market.createProduct(product);
         } catch (err) {
             if (submitBtn) {
                 submitBtn.disabled = false;
@@ -1278,10 +1356,25 @@ const MarketHub = (() => {
             }
             return toast('❌ ' + window.API.errorMessage(err, 'Could not add the product.'));
         }
+        const files = productImages.files.slice();
+        const newId = created && created.product && (created.product.id || created.product._id);
+        let imageNote = '';
+        if (files.length && newId) {
+            try {
+                await window.API.upload(`/market/products/${newId}/images`, { images: files });
+            } catch (err) {
+                imageNote = ' (photos not saved: ' + window.API.errorMessage(err, 'upload failed') + ')';
+            }
+        }
         const db = await loadDB();
 
-        toast(`✅ Product "${product.name}" added!`);
+        toast(`✅ Product "${product.name}" added!${imageNote}`);
         e.target.reset();
+        productImages.clear();
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="fas fa-plus"></i> Add Product';
+        }
         await renderVendorPanel();
 
         // If the shop is currently open in the detail modal, refresh it
@@ -1683,6 +1776,7 @@ const MarketHub = (() => {
 
         $('#marketShopForm')?.addEventListener('submit', createShop);
         $('#marketProductForm')?.addEventListener('submit', createProduct);
+        productImages.bind();
 
         $('#marketScanBtn')?.addEventListener('click', () => startScan('market'));
         $('#mpScanBtn')?.addEventListener('click', () => startScan('product'));

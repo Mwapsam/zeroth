@@ -5,6 +5,17 @@
 
 'use strict';
 
+// Missing static images (e.g. advert logos not uploaded yet) show the ZBS logo
+// instead of a broken-image icon. Uploaded user content is left alone.
+window.addEventListener('error', (e) => {
+    const img = e.target;
+    if (!(img instanceof HTMLImageElement) || img.dataset.fallback) return;
+    const src = img.getAttribute('src') || '';
+    if (!src.startsWith('images/') || src.includes('logo-zbsfltgheader')) return;
+    img.dataset.fallback = '1';
+    img.src = 'images/logo-zbsfltgheader.png';
+}, true);
+
 /* ================================================================
    SHORTHAND HELPERS
    ================================================================ */
@@ -5368,6 +5379,7 @@ document.addEventListener('click', (e) => {
 
   switch (action) {
     // ── Chess Hub ──
+    case 'startChessChallenge': openBetGame('chess'); break;
     case 'openChessHub':    window.openChessHub?.();    break;
     case 'closeChessHub':   window.closeChessHub?.();   break;
     case 'openLiveBoard':   window.openLiveBoard?.();   break;

@@ -80,6 +80,14 @@ router.get('/loans/my', requireAuth, asyncHandler(async (req, res) => {
   res.json({ success: true, items });
 }));
 
+// Admin: list loans (default: those still needing action).
+router.get('/loans', requireAuth, requireRole('admin'), asyncHandler(async (req, res) => {
+  const status = req.query.status ? [String(req.query.status)] : ['pending', 'approved'];
+  const items = await LoanApplication.find({ status: { $in: status } })
+    .populate('user', 'fullName phone email').sort({ createdAt: 1 }).limit(200);
+  res.json({ success: true, items });
+}));
+
 router.patch(
   '/loans/:id/review',
   requireAuth,

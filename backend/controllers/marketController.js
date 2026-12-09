@@ -13,7 +13,7 @@ const notify = require('../utils/notify');
 const escapeRegex = require('../utils/escapeRegex');
 const fs = require('fs');
 const path = require('path');
-const { UPLOAD_DIR, KYC_DOCS } = require('../middleware/upload');
+const { UPLOAD_DIR, KYC_DOCS, publicUrl } = require('../middleware/upload');
 
 const SHOP_FIELDS = ['name', 'category', 'description', 'image', 'location', 'contact'];
 const SHOP_CATEGORIES = ['grocery', 'agriculture', 'electronics', 'fashion', 'hardware', 'pharmacy', 'services', 'other'];
@@ -535,6 +535,7 @@ async function createProductHandler(req, res) {
         price: Number(body.price) || 0,
         stock: Math.max(0, parseInt(body.stock ?? body.quantity, 10) || 0),
         unit: String(body.unit || '').trim() || 'pc',
+        images: safeImageUrl(body.imageUrl) ? [safeImageUrl(body.imageUrl)] : [],
         isActive: true
     });
 
@@ -596,6 +597,39 @@ async function listProductsHandler(req, res) {
    Only the vendor who listed the product (or an admin).
    ============================================================ */
 const PRODUCT_FIELDS = ['name', 'description', 'category', 'unit'];
+const MAX_PRODUCT_IMAGES = 5;
+exports.MAX_PRODUCT_IMAGES = MAX_PRODUCT_IMAGES;
+
+/** Only https links or files we stored ourselves can be used as product images. */
+function safeImageUrl(v) {
+    const link = String(v || '').trim();
+    return /^https:\/\/\S{1,290}$/.test(link) || /^\/uploads\/images\/[\w.-]+$/.test(link) ? link : null;
+}
+
+/** POST /market/products/:id/images (multipart field "images"): owner or admin. */
+exports.addProductImages = asyncHandler(async (req, res) => {
+    const files = req.files || [];
+    const cleanup = () => files.forEach((f) => fs.promises.unlink(f.path).catch(() => {}));
+    if (!files.length) return res.status(400).json({ success: false, message: 'Attach at least one image' });
+    if (!/^[a-f0-9]{24}$/i.test(req.params.id)) { cleanup(); return res.status(404).json({ success: false, message: 'Not found or not yours' }); }
+    const urls = files.map(publicUrl);
+    // Guarded push: the list never grows past MAX_PRODUCT_IMAGES.
+    const product = await HardwareItem.findOneAndUpdate(
+        { ...productFilter(req), [`images.${MAX_PRODUCT_IMAGES - urls.length}`]: { $exists: false } },
+        { $push: { images: { $each: urls } } },
+        { new: true }
+    );
+    if (!product) {
+        cleanup();
+        const exists = await HardwareItem.exists(productFilter(req));
+        return exists
+            ? res.status(409).json({ success: false, message: `A product can have at most ${MAX_PRODUCT_IMAGES} images` })
+            : res.status(404).json({ success: false, message: 'Not found or not yours' });
+    }
+    const obj = product.toObject();
+    obj.id = String(obj._id);
+    res.status(201).json({ success: true, product: obj, images: urls });
+});
 
 function productFilter(req) {
     const filter = { _id: req.params.id, listingType: 'market' };

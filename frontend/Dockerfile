@@ -10,7 +10,7 @@ RUN sed -i 's/\r$//' /docker-entrypoint.d/10-ssl-bootstrap.sh \
     && chmod +x /docker-entrypoint.d/10-ssl-bootstrap.sh
 
 # Only the public site. Never copy credentials/ or other local folders.
-COPY index.html /usr/share/nginx/html/
+COPY index.html admin.html /usr/share/nginx/html/
 COPY css /usr/share/nginx/html/css
 COPY js /usr/share/nginx/html/js
 COPY images /usr/share/nginx/html/images

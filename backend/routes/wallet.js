@@ -107,7 +107,7 @@ router.get('/admin/transactions', requireAuth, requireRole('admin'), asyncHandle
   const filter = { status: String(req.query.status || TX_STATUS.PENDING) };
   if (req.query.type) filter.type = String(req.query.type);
   const [items, total] = await Promise.all([
-    Transaction.find(filter).populate('user', 'name phone email').sort({ createdAt: 1 })
+    Transaction.find(filter).populate('user', 'fullName phone email').sort({ createdAt: 1 })
       .skip((page - 1) * limit).limit(limit),
     Transaction.countDocuments(filter)
   ]);

@@ -27,5 +27,6 @@ router.patch('/events/:id/status',  admin, ctrl.updateEventStatus);
 router.post('/events/:id/settle',   admin, ctrl.settleEvent);
 router.post('/events/:id/cancel',   admin, ctrl.cancelEvent);
 router.post('/games/:id/settle',    admin, ctrl.settleGame);
+router.get('/admin/open-games',     admin, ctrl.listOpenGames);
 
 module.exports = router;

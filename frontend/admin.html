@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Zeroth Admin</title>
+  <link rel="stylesheet" href="css/admin.css">
+</head>
+<body>
+  <header class="adm-top">
+    <a class="adm-brand" href="/">Zeroth <span>Admin</span></a>
+    <div class="adm-who" id="admWho" hidden>
+      <span id="admName"></span>
+      <button type="button" class="adm-btn adm-btn-ghost" id="admLogout">Sign out</button>
+    </div>
+  </header>
+
+  <section class="adm-login" id="admLogin" hidden>
+    <form id="admLoginForm" class="adm-card" autocomplete="on">
+      <h1>Admin sign in</h1>
+      <p class="adm-muted" id="admLoginNote">Use an account with the admin role.</p>
+      <label>Email or phone <input name="identifier" required autocomplete="username"></label>
+      <label>Password <input name="password" type="password" required autocomplete="current-password"></label>
+      <button type="submit" class="adm-btn">Sign in</button>
+      <p class="adm-error" id="admLoginError" role="alert"></p>
+    </form>
+  </section>
+
+  <main class="adm-main" id="admApp" hidden>
+    <nav class="adm-nav" id="admNav" aria-label="Admin sections"></nav>
+    <section class="adm-panel">
+      <div class="adm-panel-head">
+        <h2 id="admTitle"></h2>
+        <div class="adm-tools">
+          <select id="admFilter" hidden aria-label="Filter"></select>
+          <input id="admSearch" type="search" placeholder="Search" hidden>
+          <button type="button" class="adm-btn adm-btn-ghost" id="admRefresh">Refresh</button>
+        </div>
+      </div>
+      <p class="adm-muted" id="admHint"></p>
+      <div id="admExtra"></div>
+      <div class="adm-table-wrap"><table class="adm-table" id="admTable"></table></div>
+      <p class="adm-empty" id="admEmpty" hidden>Nothing waiting here.</p>
+    </section>
+  </main>
+
+  <div class="adm-toast" id="admToast" role="status" aria-live="polite"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>

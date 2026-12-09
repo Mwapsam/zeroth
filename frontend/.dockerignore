@@ -5,3 +5,9 @@ videos
 .gitignore*
 Dockerfile
 .dockerignore
+
+# Personal photos the site does not use (kept in the repo, not published).
+images/WhatsApp Image *
+images/Admin/FB_IMG_*
+images/Admin/*.png.jpg
+images/Admin/B.B.jpg.jpg
