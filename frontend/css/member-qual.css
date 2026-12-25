@@ -1,0 +1,184 @@
+/* === Clickable management/trustee cards ================================= */
+.clickable-card {
+    cursor: pointer;
+    transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+    position: relative;
+}
+.clickable-card:hover,
+.clickable-card:focus-visible {
+    transform: translateY(-3px);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, .14);
+    outline: none;
+    border-color: var(--brand-primary, #1f7a3d);
+}
+.clickable-card:focus-visible {
+    outline: 3px solid rgba(31, 122, 61, .35);
+    outline-offset: 2px;
+}
+
+.card-expand-hint {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    margin-top: .5rem;
+    font-size: .75rem;
+    font-weight: 600;
+    color: var(--brand-primary, #1f7a3d);
+    opacity: .8;
+    transition: opacity .15s ease;
+}
+.clickable-card:hover .card-expand-hint,
+.clickable-card:focus-visible .card-expand-hint {
+    opacity: 1;
+}
+
+/* === Member qualification modal ========================================= */
+.member-qual-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 10010;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+}
+.member-qual-modal[hidden] { display: none; }
+.member-qual-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(8, 20, 14, .55);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    animation: memberFade .2s ease;
+}
+.member-qual-container {
+    position: relative;
+    z-index: 1;
+    width: min(560px, 100%);
+    max-height: 88vh;
+    overflow-y: auto;
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .28);
+    animation: memberPop .22s cubic-bezier(.2,.9,.3,1.4);
+}
+.member-qual-close {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    width: 36px;
+    height: 36px;
+    border: none;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, .06);
+    font-size: 1.4rem;
+    line-height: 1;
+    cursor: pointer;
+    color: #333;
+    transition: background .15s ease, transform .15s ease;
+    z-index: 2;
+}
+.member-qual-close:hover { background: rgba(0, 0, 0, .14); transform: rotate(90deg); }
+
+.member-qual-header {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 1.25rem 1.5rem;
+    background: linear-gradient(135deg, var(--brand-primary, #1f7a3d) 0%, #14502a 100%);
+    color: #fff;
+    border-radius: 16px 16px 0 0;
+}
+.member-qual-avatar {
+    width: 72px;
+    height: 72px;
+    border-radius: 50%;
+    overflow: hidden;
+    border: 3px solid rgba(255, 255, 255, .55);
+    flex-shrink: 0;
+    background: #e9f5ee;
+}
+.member-qual-avatar img { width: 100%; height: 100%; object-fit: cover; }
+
+.member-qual-heading h3 { margin: 0 0 .2rem; font-size: 1.2rem; color: #fff; }
+.member-qual-role {
+    margin: 0;
+    font-size: .8rem;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, .82);
+}
+
+.member-qual-body { padding: 1.25rem 1.5rem; }
+.member-qual-body h4 {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    margin: 0 0 .5rem;
+    font-size: .95rem;
+    color: #14502a;
+}
+.member-qual-body h4:not(:first-of-type) { margin-top: 1.25rem; }
+.member-qual-body p { margin: 0 0 1rem; line-height: 1.55; color: #333; }
+
+.member-qual-list {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: .5rem;
+}
+.member-qual-list li {
+    position: relative;
+    padding: .55rem .75rem .55rem 2.1rem;
+    background: #f4f9f6;
+    border-radius: 8px;
+    font-size: .9rem;
+    line-height: 1.4;
+    color: #222;
+}
+.member-qual-list li::before {
+    content: "\f00c";
+    font-family: "Font Awesome 6 Free";
+    font-weight: 900;
+    position: absolute;
+    left: .75rem;
+    top: 50%;
+    transform: translateY(-50%);
+    font-size: .7rem;
+    color: var(--brand-primary, #1f7a3d);
+}
+
+.member-qual-actions {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0 1.5rem 1.25rem;
+}
+.member-qual-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
+    padding: .55rem 1.2rem;
+    border: none;
+    border-radius: 8px;
+    background: var(--brand-primary, #1f7a3d);
+    color: #fff;
+    font-weight: 600;
+    font-size: .9rem;
+    cursor: pointer;
+    transition: background .15s ease;
+}
+.member-qual-btn:hover { background: #14502a; }
+
+@keyframes memberFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes memberPop  { from { opacity: 0; transform: translateY(14px) scale(.97); }
+                        to   { opacity: 1; transform: translateY(0) scale(1); } }
+
+/* Mobile tweaks */
+@media (max-width: 640px) {
+    .member-qual-header { padding: 1rem; }
+    .member-qual-avatar { width: 60px; height: 60px; }
+    .member-qual-body { padding: 1rem; }
+    .member-qual-heading h3 { font-size: 1.05rem; }
+    .member-qual-list li { font-size: .85rem; }
+}

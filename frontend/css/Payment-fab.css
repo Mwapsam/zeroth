@@ -1,0 +1,566 @@
+/* ============================================================
+   ZBS PAYMENT FAB & MODAL — CLEAN CONSOLIDATED STYLES
+   ============================================================ */
+
+/* ------------------------------------------------------------
+   1. CORE VARIABLES & FAB POSITIONING
+   ------------------------------------------------------------ */
+:root {
+    --zbs-header-height: 88px;   /* Height of the floating header */
+    --zbs-fab-gutter: 20px;      /* Gap below the header */
+}
+
+#paymentFab.payment-fab {
+    position: fixed !important;
+    top: calc(var(--zbs-header-height) + var(--zbs-fab-gutter)) !important;
+    right: 24px !important;
+    left: auto !important;
+    bottom: auto !important; /* Overrides any legacy bottom positioning */
+    z-index: 9999 !important;
+    
+    /* 20px Height Lock */
+    height: 20px !important;
+    min-height: 20px !important;
+    max-height: 20px !important;
+    width: auto !important;
+    padding: 0 3px !important;
+    
+    /* Outer Shell Styling */
+    background-color: #7c7c7c !important;
+    border: 2px solid #000 !important;
+    border-radius: 20px !important;
+    box-sizing: border-box !important;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2) !important;
+    
+    /* Flex Layout */
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    
+    /* Interaction */
+    cursor: pointer !important;
+    pointer-events: auto !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    transition: transform 0.2s, box-shadow 0.2s;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+}
+
+#paymentFab.payment-fab:hover {
+    background-color: #6a6a6a !important;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3) !important;
+}
+
+#paymentFab.payment-fab:active {
+    transform: translateY(0) scale(0.98);
+}
+
+#paymentFab.payment-fab:focus-visible {
+    outline: 2px solid #1a73e8 !important;
+    outline-offset: 2px !important;
+}
+
+/* Hide the original credit card icon */
+#paymentFab.payment-fab .payment-fab-icon {
+    display: none !important;
+}
+
+/* ------------------------------------------------------------
+   2. FAB TYPOGRAPHY & INNER PILLS
+   ------------------------------------------------------------ */
+#paymentFab.payment-fab .payment-fab-text {
+    display: flex !important;
+    align-items: center !important;
+    height: 100% !important;
+    gap: 3px !important;
+    line-height: 1 !important;
+}
+
+/* LEFT INNER PILL: White Badge (Service Name) */
+#paymentFab.payment-fab .payment-fab-hub {
+    background-color: #ffffff !important;
+    color: #222222 !important;
+    border: 1px solid #000000 !important;
+    border-radius: 20px !important;
+    padding: 0 6px !important;
+    font-size: 9px !important;
+    font-weight: 600 !important;
+    height: 14px !important;
+    display: flex !important;
+    align-items: center !important;
+    box-sizing: border-box !important;
+    
+    /* Truncation for long names */
+    max-width: 130px !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+}
+
+/* RIGHT INNER PILL: Transparent Oval (ZBS Pay) */
+#paymentFab.payment-fab .payment-fab-action {
+    background-color: transparent !important;
+    color: #111111 !important;
+    border: 1px solid #000000 !important;
+    border-radius: 20px !important;
+    padding: 0 5px !important;
+    font-size: 9px !important;
+    font-weight: 600 !important;
+    height: 14px !important;
+    display: flex !important;
+    align-items: center !important;
+    white-space: nowrap !important;
+    box-sizing: border-box !important;
+}
+
+/* ------------------------------------------------------------
+   3. MODAL OVERLAY & CONTAINER
+   ------------------------------------------------------------ */
+.payment-fab-overlay {
+    position: fixed !important;
+    inset: 0 !important;
+    background: rgba(0, 0, 0, .55);
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 99999 !important;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity .25s, visibility .25s;
+    overflow-y: auto;
+}
+
+.payment-fab-overlay.show {
+    opacity: 1;
+    visibility: visible;
+}
+
+.payment-fab-overlay[hidden] {
+    display: none !important;
+}
+
+.payment-fab-modal {
+    background: #ffffff;
+    padding: 30px;
+    border-radius: 12px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+    width: 100%;
+    max-width: 450px;
+    max-height: calc(100vh - 40px);
+    overflow-y: auto;
+    position: relative;
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    transform: translateY(12px) scale(.98);
+    transition: transform .25s;
+    -webkit-overflow-scrolling: touch;
+}
+
+.payment-fab-overlay.show .payment-fab-modal {
+    transform: translateY(0) scale(1);
+}
+
+.payment-fab-modal * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+/* Close Button */
+.pf-close-btn {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 34px;
+    height: 34px;
+    border: none;
+    border-radius: 50%;
+    background: #f0f0f0;
+    color: #666;
+    font-size: 22px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background .2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+.pf-close-btn:hover { 
+    background: #e0e0e0; 
+    color: #333; 
+}
+
+.payment-fab-modal h2 {
+    color: #333;
+    margin-bottom: 5px;
+    text-align: center;
+    font-size: 20px;
+}
+
+.payment-fab-modal .pf-subtitle {
+    color: #777;
+    font-size: 14px;
+    text-align: center;
+    margin-bottom: 25px;
+}
+
+/* ------------------------------------------------------------
+   4. FORM & INPUT ELEMENTS
+   ------------------------------------------------------------ */
+.pf-form-group {
+    margin-bottom: 20px;
+    position: relative;
+}
+
+.pf-form-group > label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: 600;
+    color: #444;
+    font-size: 14px;
+}
+
+.pf-input-field {
+    width: 100%;
+    padding: 12px 15px;
+    background-color: #fff;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    font-size: 16px;
+    color: #333;
+    outline: none;
+    transition: border-color 0.3s ease;
+    font-family: inherit;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.pf-input-field:focus {
+    border-color: #1a73e8;
+    box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.15);
+}
+
+/* Transaction Types */
+.pf-transaction-types {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 15px;
+    background: #f0f0f0;
+    padding: 5px;
+    border-radius: 8px;
+}
+
+.pf-type-btn {
+    flex: 1;
+    padding: 10px;
+    border: none;
+    background: transparent;
+    border-radius: 6px;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    color: #666;
+    transition: all 0.3s ease;
+    font-family: inherit;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.pf-type-btn:hover { color: #333; }
+.pf-type-btn.active {
+    background: #fff;
+    color: #1a73e8;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+}
+
+/* Converter Box */
+.pf-converter-box {
+    background-color: #f8f9fa;
+    padding: 15px;
+    border-radius: 8px;
+    border: 1px solid #e0e0e0;
+    margin-bottom: 20px;
+}
+
+.pf-converter-row {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.pf-converter-col { flex: 1; min-width: 0; }
+
+.pf-converted-result {
+    text-align: center;
+    font-size: 18px;
+    font-weight: bold;
+    color: #1a73e8;
+    margin-top: 10px;
+    min-height: 24px;
+}
+
+.pf-conversion-rate {
+    text-align: center;
+    font-size: 12px;
+    color: #777;
+    margin-top: 5px;
+}
+
+/* Dropdowns */
+.pf-dropdown {
+    position: relative;
+    width: 100%;
+}
+
+.pf-dropdown-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 12px 15px;
+    background-color: #fff;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: border-color 0.3s ease;
+    user-select: none;
+    font-family: inherit;
+}
+
+.pf-dropdown-trigger:hover { border-color: #b3b3b3; }
+.pf-dropdown-trigger.active {
+    border-color: #1a73e8;
+    box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.15);
+}
+
+.pf-selected-content {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    color: #333;
+    font-weight: 600;
+    font-size: 14px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pf-placeholder-text {
+    color: #999;
+    font-weight: normal;
+}
+
+.pf-arrow {
+    border: solid #333;
+    border-width: 0 2px 2px 0;
+    display: inline-block;
+    padding: 4px;
+    transform: rotate(45deg);
+    transition: transform 0.3s ease;
+    margin-right: 5px;
+    flex-shrink: 0;
+}
+
+.pf-dropdown-trigger.active .pf-arrow { transform: rotate(-135deg); }
+
+.pf-dropdown-options {
+    position: absolute;
+    top: calc(100% + 5px);
+    left: 0;
+    width: 100%;
+    background: #fff;
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    z-index: 100;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-10px);
+    transition: all 0.2s ease;
+    max-height: 250px;
+    overflow-y: auto;
+}
+
+.pf-dropdown-options.show {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+
+.pf-dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 15px;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+    border-bottom: 1px solid #f0f0f0;
+    font-size: 14px;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.pf-dropdown-item:last-child { border-bottom: none; }
+.pf-dropdown-item:hover { background-color: #f4f7f6; }
+
+.pf-dropdown-item.selected {
+    background-color: #e8f0fe;
+    color: #1a73e8;
+    font-weight: 600;
+}
+
+/* Logos inside dropdown */
+.pf-logo-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 55px;
+    height: 35px;
+    background-color: #ffffff;
+    border: 1px solid #e0e0e0;
+    border-radius: 6px;
+    padding: 3px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+}
+
+.pf-logo {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border-radius: 2px;
+}
+
+.pf-dropdown-item:hover .pf-logo-container {
+    border-color: #1a73e8;
+    transform: translateY(-1px);
+    box-shadow: 0 3px 6px rgba(26, 115, 232, 0.15);
+}
+
+.pf-dropdown-item.selected .pf-logo-container {
+    border-color: #1a73e8;
+    box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.2);
+    background-color: #fff;
+}
+
+.pf-selected-content .pf-logo-container {
+    width: 45px;
+    height: 28px;
+    padding: 2px;
+}
+
+/* Submit Button */
+.pf-pay-btn {
+    width: 100%;
+    padding: 14px;
+    background-color: #1a73e8;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background-color 0.3s ease, transform .12s;
+    margin-top: 10px;
+    font-family: inherit;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.pf-pay-btn:hover { background-color: #1557b0; }
+.pf-pay-btn:active { transform: scale(0.98); }
+
+/* Context Chip (Inside Modal) */
+.pf-context-chip {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 14px;
+    margin-bottom: 16px;
+    background: linear-gradient(135deg, #eff6ff, #dbeafe);
+    border: 1px solid #bfdbfe;
+    border-radius: 10px;
+    font-size: 13px;
+    color: #1e40af;
+}
+
+.pf-context-chip i {
+    color: #1a73e8;
+    font-size: 14px;
+    flex-shrink: 0;
+}
+
+.pf-context-chip .pf-context-label {
+    color: #475569;
+    font-weight: 500;
+}
+
+.pf-context-chip strong {
+    color: #1a73e8;
+    font-weight: 700;
+}
+
+.pf-context-chip.pf-context-chip--default {
+    background: #f8fafc;
+    border-color: #e2e8f0;
+    color: #64748b;
+}
+
+.pf-context-chip.pf-context-chip--default i { color: #94a3b8; }
+.pf-context-chip.pf-context-chip--default strong { color: #475569; }
+
+/* ------------------------------------------------------------
+   5. RESPONSIVE MEDIA QUERIES
+   ------------------------------------------------------------ */
+@media (max-width: 768px) {
+    /* Modal adjustments for tablets */
+    .payment-fab-modal {
+        padding: 24px;
+    }
+}
+
+@media (max-width: 600px) {
+    /* Mobile Variables */
+    :root {
+        --zbs-header-height: 72px;
+        --zbs-fab-gutter: 12px;
+    }
+    
+    /* Mobile FAB Position */
+    #paymentFab.payment-fab {
+        right: 16px !important;
+        /* Keeps the 20px height strictly enforced */
+    }
+
+    /* Mobile Modal Layout */
+    .payment-fab-overlay {
+        padding: 10px;
+        align-items: flex-end;
+    }
+    
+    .payment-fab-modal {
+        padding: 22px 18px 20px;
+        border-radius: 16px;
+        max-height: calc(100vh - 20px);
+    }
+
+    /* Stack converter columns on phones */
+    .pf-converter-row {
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    /* Modal Context Chip */
+    .pf-context-chip {
+        padding: 9px 12px;
+        font-size: 12px;
+        gap: 6px;
+    }
+}
+
+@media (max-width: 380px) {
+    .payment-fab-modal {
+        padding: 18px 14px 16px;
+    }
+}

@@ -1,1524 +1,1209 @@
-/* ================================================================
-   ETF TRADING HUB
-   ================================================================ */
+/* ==========================================================================
+   ZEROTH BUSINESS SOLUTIONS · ETF MARKET HUB
+   css/etf-hub.css
+   ========================================================================== */
 
-/* ----------------------------------------------------------------
-   §42. ETF TRADING HUB MODAL
-   ---------------------------------------------------------------- */
 .etf-modal {
-    display: none;
     position: fixed;
-    top: 0; left: 0;
-    width: 100%; height: 100%;
-    background: rgba(0, 0, 0, 0.75);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
-    z-index: 2500;
+    inset: 0;
+    background: rgba(10, 22, 40, 0.78);
+    backdrop-filter: blur(8px);
+    display: flex;
     align-items: center;
     justify-content: center;
-    padding: clamp(8px, 2vw, 24px);
+    z-index: 9500;
+    padding: 1.25rem;
+    font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
-.etf-modal.active { display: flex; }
+.etf-modal[hidden] { display: none; }
+
 .etf-container {
-    background: #fff;
-    border-radius: var(--radius);
-    border: 2px solid var(--color-border);
     width: 100%;
-    max-width: 1200px;
-    max-height: 94vh;
+    max-width: 1320px;
+    max-height: 93vh;
+    background: #ffffff;
+    border-radius: 28px;
+    box-shadow: 0 40px 80px -20px rgba(0, 20, 40, 0.45), 0 12px 24px rgba(0, 0, 0, 0.1);
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.4);
-    animation: entSlideIn 0.3s ease;
+    animation: etfModalFadeIn 0.25s ease-out;
 }
+@keyframes etfModalFadeIn {
+    from { opacity: 0; transform: scale(0.97) translateY(10px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+/* ===== HEADER ===== */
 .etf-header {
+    background: linear-gradient(135deg, #0b2a4a 0%, #1a4b7a 100%);
+    color: white;
+    padding: 1.15rem 1.8rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: clamp(12px, 1.8vw, 20px) clamp(14px, 2vw, 24px);
-    background: linear-gradient(135deg, #1a365d 0%, #2b6cb0 100%);
-    color: #fff;
     flex-shrink: 0;
-    border-radius: var(--radius) var(--radius) 0 0;
+    gap: 0.75rem;
 }
 .etf-header-title {
     display: flex;
     align-items: center;
-    gap: 10px;
-    font-size: clamp(0.95rem, 1.5vw, 1.35rem);
-    font-weight: 800;
-    color: #fff;
+    gap: 0.7rem;
+    font-size: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    flex-wrap: wrap;
 }
-.etf-header-title i { color: #f0c040; }
+.etf-header-title i { color: #8fd6a8; font-size: 1.5rem; }
 .etf-live-badge {
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 40px;
+    padding: 0.22rem 0.85rem;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    font-size: clamp(0.45rem, 0.6vw, 0.65rem);
-    background: rgba(239, 68, 68, 0.2);
-    color: #fca5a5;
-    padding: 3px 10px;
-    border-radius: 12px;
-    font-weight: 700;
-    letter-spacing: 0.6px;
-    border: 1px solid rgba(239, 68, 68, 0.4);
+    gap: 0.4rem;
+    border: 1px solid rgba(255, 255, 255, 0.18);
 }
-.live-dot {
-    width: 6px; height: 6px;
+.etf-live-dot {
+    width: 7px;
+    height: 7px;
+    background: #4ade80;
     border-radius: 50%;
-    background: #ef4444;
-    animation: livePulse 1.4s ease-in-out infinite;
+    animation: etfPulseGreen 1.8s infinite;
 }
-@keyframes livePulse {
+@keyframes etfPulseGreen {
     0%, 100% { opacity: 1; transform: scale(1); }
-    50% { opacity: 0.4; transform: scale(1.4); }
+    50% { opacity: 0.45; transform: scale(0.85); }
 }
 
+/* ===== WALLET BAR (INTEGRATED PAYMENT TRIGGER) ===== */
 .etf-wallet-bar {
+    background: #f9fcff;
+    border-bottom: 1px solid #e3eaf3;
+    padding: 0.85rem 1.8rem;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: clamp(8px, 1.5vw, 20px);
-    padding: clamp(10px, 1.3vw, 16px) clamp(14px, 2vw, 24px);
-    background: var(--color-bg-card);
-    border-bottom: 2px solid var(--color-border);
     flex-wrap: wrap;
+    gap: 0.9rem;
     flex-shrink: 0;
 }
-.etf-wallet-info { display: flex; align-items: center; gap: 10px; }
-.etf-wallet-info > i {
-    font-size: clamp(1.1rem, 1.6vw, 1.5rem);
-    color: var(--color-primary-dark);
-    background: rgba(230, 180, 44, 0.15);
-    width: clamp(38px, 4vw, 46px);
-    height: clamp(38px, 4vw, 46px);
-    border-radius: 50%;
+.etf-wallet-left { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; }
+.etf-wallet-info {
     display: flex;
     align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
+    gap: 0.75rem;
+    background: #ffffff;
+    padding: 0.35rem 1.15rem 0.35rem 0.85rem;
+    border-radius: 60px;
+    border: 1.5px solid #dce5f0;
+    cursor: pointer;
+    transition: border-color 0.15s, box-shadow 0.15s, background 0.15s;
 }
-.etf-wallet-info > div { display: flex; flex-direction: column; }
+.etf-wallet-info:hover {
+    border-color: #1f7a3d;
+    background: #fafffc;
+    box-shadow: 0 4px 14px rgba(31, 122, 61, 0.12);
+}
+.etf-wallet-info > i { font-size: 1.45rem; color: #1f7a3d; flex-shrink: 0; }
 .etf-wallet-label {
-    font-size: clamp(0.5rem, 0.65vw, 0.65rem);
-    color: var(--color-text-muted);
+    display: block;
+    font-size: 0.62rem;
     text-transform: uppercase;
-    letter-spacing: 0.4px;
+    letter-spacing: 0.04em;
+    color: #5e6f88;
     font-weight: 600;
 }
+.etf-wallet-label .etf-wallet-action-hint { color: #1f7a3d; font-weight: 700; }
 .etf-wallet-value {
-    font-size: clamp(0.85rem, 1.3vw, 1.2rem);
+    font-size: 1.08rem;
     font-weight: 800;
-    color: var(--color-text);
+    color: #0b2a4a;
     line-height: 1.2;
 }
-.etf-wallet-stats {
-    display: flex;
-    align-items: center;
-    gap: clamp(12px, 1.5vw, 24px);
-    flex-wrap: wrap;
-}
+.etf-wallet-stats { display: flex; align-items: center; gap: 1.6rem; flex-wrap: wrap; }
 .etf-stat { display: flex; flex-direction: column; }
 .etf-stat-label {
-    font-size: clamp(0.45rem, 0.6vw, 0.6rem);
-    color: var(--color-text-muted);
+    font-size: 0.62rem;
     text-transform: uppercase;
-    letter-spacing: 0.4px;
+    letter-spacing: 0.04em;
+    color: #5e6f88;
     font-weight: 600;
 }
-.etf-stat-value {
-    font-size: clamp(0.7rem, 0.95vw, 0.9rem);
-    font-weight: 800;
-    color: var(--color-text);
-}
+.etf-stat-value { font-size: 0.98rem; font-weight: 700; color: #0d1e30; }
 .etf-portfolio-btn {
-    padding: 8px 16px;
-    border-radius: 8px;
-    background: var(--color-accent);
-    color: #fff;
-    border: 2px solid #1e4d7a;
-    font-family: inherit;
+    background: #1f7a3d;
+    border: none;
+    color: #ffffff;
+    padding: 0.52rem 1.15rem;
+    border-radius: 40px;
     font-weight: 700;
-    font-size: clamp(0.6rem, 0.75vw, 0.75rem);
-    cursor: pointer;
-    transition: all 0.2s ease;
-    min-height: 38px;
+    font-size: 0.78rem;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.45rem;
+    cursor: pointer;
+    transition: background 0.2s, box-shadow 0.2s;
+    box-shadow: 0 4px 12px rgba(31, 122, 61, 0.25);
 }
-.etf-portfolio-btn:hover { background: var(--color-accent-light); transform: translateY(-1px); }
+.etf-portfolio-btn:hover {
+    background: #166a32;
+    box-shadow: 0 6px 16px rgba(31, 122, 61, 0.35);
+}
 
+/* ===== TABS + MARKET DROPDOWN ===== */
 .etf-tabs {
     display: flex;
-    border-bottom: 2px solid var(--color-border);
-    background: #fff;
+    padding: 0 1.8rem;
+    gap: 0.25rem;
+    border-bottom: 1px solid #e3eaf3;
+    background: #ffffff;
     flex-shrink: 0;
     overflow-x: auto;
-    scrollbar-width: none;
+    overflow-y: visible;
+    align-items: center;
+    position: relative;
+    z-index: 600;
+    min-height: 52px;
 }
-.etf-tabs::-webkit-scrollbar { display: none; }
+.etf-tabs::-webkit-scrollbar { height: 4px; }
+.etf-tabs::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+
 .etf-tab {
-    flex: 1;
-    min-width: 130px;
-    padding: clamp(10px, 1.3vw, 14px) clamp(12px, 1.5vw, 18px);
     background: transparent;
     border: none;
-    border-bottom: 3px solid transparent;
-    font-family: inherit;
+    padding: 0.85rem 1.1rem;
+    font-size: 0.83rem;
     font-weight: 700;
-    font-size: clamp(0.65rem, 0.85vw, 0.85rem);
-    color: var(--color-text-muted);
+    color: #5b6f87;
     cursor: pointer;
-    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    border-bottom: 3px solid transparent;
+    transition: color 0.2s, border-color 0.2s;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+.etf-tab i { font-size: 0.86rem; color: #6b7c94; }
+.etf-tab.active { color: #0b2a4a; border-bottom-color: #1f7a3d; }
+.etf-tab.active i { color: #1f7a3d; }
+.etf-tab-count {
+    background: #e9f2ed;
+    border-radius: 30px;
+    padding: 0.08rem 0.5rem;
+    font-size: 0.62rem;
+    font-weight: 800;
+    color: #1f5e3a;
+    margin-left: 0.25rem;
+}
+
+/* ===== SEARCH ROW ===== */
+.etf-actions-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.7rem 1.8rem 0.85rem;
+    background: #ffffff;
+    border-bottom: 1px solid #eef3f8;
+    flex-shrink: 0;
+    position: relative;
+    z-index: 400;
+    overflow: visible;
+}
+.etf-actions-bottom {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    flex-wrap: wrap;
+}
+.etf-search-box {
+    flex: 1;
+    min-width: 210px;
+    display: flex;
+    align-items: center;
+    background: #f4f7fb;
+    border-radius: 60px;
+    padding: 0.38rem 0.95rem;
+    border: 1px solid #dce5f0;
+    transition: border 0.2s, box-shadow 0.2s;
+}
+.etf-search-box:focus-within {
+    border-color: #1f7a3d;
+    box-shadow: 0 0 0 4px rgba(31, 122, 61, 0.12);
+}
+.etf-search-box i { color: #7b8ca3; font-size: 0.88rem; margin-right: 0.55rem; }
+.etf-search-box input {
+    border: none;
+    background: transparent;
+    width: 100%;
+    font-size: 0.83rem;
+    padding: 0.42rem 0;
+    outline: none;
+    color: #0d1e30;
+}
+
+/* ===== CONSOLIDATED RESPONSIVE MARKET DROPDOWN ===== */
+.etf-single-market-dropdown {
+    position: relative;
+    user-select: none;
+    min-width: 205px;
+    max-width: 260px;
+    flex-shrink: 0;
+    z-index: 700;
+    margin-left: auto;
+    align-self: center;
+}
+.etf-single-market-dropdown.open {
+    z-index: 99999;
+}
+
+.etf-single-market-trigger {
+    background: #f4f7fb;
+    border: 1.5px solid #dce5f0;
+    border-radius: 30px;
+    padding: 0.42rem 0.85rem;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.55rem;
+    cursor: pointer;
+    font-weight: 700;
+    font-size: 0.78rem;
+    color: #0d1e30;
+    width: 100%;
+    box-shadow: none;
+    transition: border 0.15s, background 0.15s, box-shadow 0.15s;
+}
+.etf-single-market-trigger:hover {
+    border-color: #1f7a3d;
+    background: #fafffc;
+}
+.etf-single-market-trigger.active {
+    border-color: #1f7a3d;
+    background: #eef8f2;
+    color: #0b2a4a;
+    box-shadow: 0 0 0 3px rgba(31, 122, 61, 0.12);
+}
+.etf-single-market-trigger__left {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-width: 0;
+}
+.etf-single-market-trigger__icon {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    background: #e9f2ed;
+    color: #1f5e3a;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    white-space: nowrap;
-}
-.etf-tab:hover { background: rgba(43, 108, 176, 0.06); color: var(--color-accent); }
-.etf-tab.active {
-    color: var(--color-accent);
-    border-bottom-color: var(--color-accent);
-    background: #fff;
-}
-.etf-tab-count {
-    font-size: clamp(0.5rem, 0.65vw, 0.65rem);
-    background: var(--color-bg-alt);
-    color: var(--color-text-muted);
-    padding: 1px 8px;
-    border-radius: 10px;
-    font-weight: 700;
-}
-.etf-tab.active .etf-tab-count { background: var(--color-accent); color: #fff; }
-
-.etf-actions {
-    padding: clamp(8px, 1vh, 12px) clamp(14px, 2vw, 24px);
-    border-bottom: 1px solid var(--color-border);
-    background: #fff;
+    font-size: 0.68rem;
     flex-shrink: 0;
 }
-.etf-search-box {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 0 14px;
-    border: 2px solid var(--color-border);
-    border-radius: 10px;
-    background: var(--color-bg-alt);
-    transition: all 0.25s ease;
+.etf-single-market-trigger__flag { font-size: 1rem; line-height: 1; }
+.etf-single-market-trigger__text {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 0.76rem;
+    font-weight: 800;
+    color: #0d1e30;
 }
-.etf-search-box:focus-within {
-    border-color: var(--color-accent);
-    background: #fff;
-    box-shadow: 0 0 0 4px rgba(43, 108, 176, 0.12);
+.etf-single-market-trigger__arrow {
+    color: #6b7c94;
+    font-size: 0.65rem;
+    transition: transform 0.22s ease;
+    margin-left: auto;
+    flex-shrink: 0;
 }
-.etf-search-box i { color: var(--color-text-muted); font-size: 0.9rem; flex-shrink: 0; }
-.etf-search-box input {
-    flex: 1;
-    padding: 11px 0;
-    border: none;
-    background: transparent;
-    outline: none;
-    font-family: inherit;
-    font-size: clamp(0.7rem, 0.85vw, 0.85rem);
-    color: var(--color-text);
-    min-height: 40px;
+.etf-single-market-dropdown.open .etf-single-market-trigger__arrow {
+    transform: rotate(180deg);
 }
 
+/* Portal-style fixed menu — never clipped by tab bar or modal */
+.etf-single-market-menu {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 305px;
+    max-width: calc(100vw - 24px);
+    background: #ffffff;
+    border-radius: 18px;
+    border: 1px solid #e3eaf3;
+    box-shadow: 0 24px 48px -12px rgba(0, 20, 40, 0.35), 0 8px 16px rgba(0, 0, 0, 0.08);
+    padding: 0.42rem;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-8px) scale(0.98);
+    transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s;
+    max-height: 385px;
+    overflow-y: auto;
+    z-index: 99999;
+}
+.etf-single-market-dropdown.open .etf-single-market-menu {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0) scale(1);
+}
+.etf-single-market-option {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.65rem 0.8rem;
+    border-radius: 13px;
+    cursor: pointer;
+    transition: background 0.12s;
+    border: 1px solid transparent;
+}
+.etf-single-market-option:hover { background: #f0f7f2; border-color: #d0e6d9; }
+.etf-single-market-option.selected { background: #e1f0e7; border-color: #1f7a3d; }
+.etf-single-market-option__flag { font-size: 1.4rem; width: 1.9rem; text-align: center; flex-shrink: 0; }
+.etf-single-market-option__info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.etf-single-market-option__name { font-weight: 800; font-size: 0.82rem; color: #0b1c2e; }
+.etf-single-market-option__meta {
+    font-size: 0.62rem;
+    color: #5b6f87;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 2px;
+    flex-wrap: wrap;
+}
+.etf-single-market-option__badge {
+    background: #e9f2ed;
+    border-radius: 30px;
+    padding: 0.06rem 0.48rem;
+    font-size: 0.56rem;
+    font-weight: 800;
+    color: #1f5e3a;
+}
+
+/* ===== CONTENT ===== */
 .etf-content {
     flex: 1;
     overflow-y: auto;
-    padding: clamp(14px, 2vw, 24px);
-    background: var(--color-bg-alt);
-    min-height: 300px;
+    padding: 1.35rem 1.8rem 1.8rem;
+    background: #ffffff;
     scrollbar-width: thin;
-    scrollbar-color: var(--color-border) transparent;
+    position: relative;
+    z-index: 1;
 }
-.etf-content::-webkit-scrollbar { width: 10px; }
-.etf-content::-webkit-scrollbar-thumb {
-    background: var(--color-border);
-    border-radius: 10px;
-    border: 2px solid var(--color-bg-alt);
-}
-.etf-panel { display: none; }
+.etf-content::-webkit-scrollbar { width: 6px; }
+.etf-content::-webkit-scrollbar-track { background: #f0f3f9; border-radius: 10px; }
+.etf-content::-webkit-scrollbar-thumb { background: #b8c9dd; border-radius: 10px; }
+.etf-content::-webkit-scrollbar-thumb:hover { background: #1f7a3d; }
+.etf-panel { display: none; animation: etfPanelFade 0.2s ease; }
 .etf-panel.active { display: block; }
+@keyframes etfPanelFade { from { opacity: 0; } to { opacity: 1; } }
 
-.etf-exchanges-list {
-    display: flex;
-    flex-direction: column;
-    gap: clamp(10px, 1.2vw, 16px);
-}
-.etf-exchange-card {
-    background: #fff;
-    border: 2px solid var(--color-border);
-    border-radius: var(--radius);
+/* ===== EXCHANGE ACCORDION & COMPANY CARDS ===== */
+.etf-exchanges-list { display: flex; flex-direction: column; gap: 0.85rem; }
+.etf-exchange-group {
+    border: 1px solid #e3eaf3;
+    border-radius: 18px;
+    background: #ffffff;
     overflow: hidden;
-    transition: all 0.25s ease;
+    transition: border 0.15s, box-shadow 0.15s;
 }
-.etf-exchange-card:hover { border-color: var(--color-accent); box-shadow: 0 8px 24px rgba(43, 108, 176, 0.12); }
+.etf-exchange-group.open {
+    border-color: #1f7a3d;
+    box-shadow: 0 8px 24px rgba(31, 122, 61, 0.08);
+}
 .etf-exchange-header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: clamp(12px, 1.5vw, 16px) clamp(14px, 1.8vw, 20px);
-    background: linear-gradient(135deg, #f8f9fa, #eef0f2);
-    border-bottom: 2px solid var(--color-border);
+    gap: 0.95rem;
+    padding: 0.95rem 1.3rem;
     cursor: pointer;
-    transition: background 0.2s ease;
-    flex-wrap: wrap;
+    background: #ffffff;
+    transition: background 0.15s;
 }
-.etf-exchange-header:hover { background: linear-gradient(135deg, #eef0f2, #e2e6ea); }
-.etf-exchange-info {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
-    flex: 1;
-}
-.etf-exchange-flag {
-    font-size: clamp(1.5rem, 2.2vw, 2rem);
-    line-height: 1;
-    flex-shrink: 0;
-}
-.etf-exchange-text { display: flex; flex-direction: column; min-width: 0; }
-.etf-exchange-name {
-    font-size: clamp(0.75rem, 1vw, 0.95rem);
-    font-weight: 800;
-    color: var(--color-text);
-    line-height: 1.2;
-}
+.etf-exchange-header:hover { background: #fafffc; }
+.etf-exchange-flag { font-size: 1.7rem; }
+.etf-exchange-info { flex: 1; min-width: 0; }
+.etf-exchange-name { font-weight: 700; font-size: 0.92rem; color: #0b1c2e; }
 .etf-exchange-meta {
-    font-size: clamp(0.55rem, 0.7vw, 0.7rem);
-    color: var(--color-text-muted);
+    font-size: 0.72rem;
+    color: #5b6f87;
     display: flex;
+    gap: 0.45rem;
     align-items: center;
-    gap: 8px;
+    margin-top: 3px;
     flex-wrap: wrap;
 }
-.etf-exchange-symbol {
-    background: var(--color-accent);
-    color: #fff;
-    padding: 1px 8px;
-    border-radius: 8px;
-    font-weight: 700;
-    font-size: 0.85em;
-    letter-spacing: 0.4px;
+.etf-exchange-badge {
+    background: #e9f2ed;
+    border-radius: 30px;
+    padding: 0.08rem 0.55rem;
+    font-size: 0.58rem;
+    font-weight: 800;
+    color: #1f5e3a;
 }
-.etf-exchange-toggle {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-shrink: 0;
+.etf-exchange-chevron { color: #6b7c94; font-size: 0.82rem; transition: transform 0.25s; }
+.etf-exchange-group.open .etf-exchange-chevron { transform: rotate(180deg); }
+.etf-exchange-companies-wrapper {
+    display: none;
+    padding: 0 1.15rem 1.15rem;
+    border-top: 1px solid #eef3f8;
+    background: #fcfdff;
 }
-.etf-exchange-count {
-    font-size: clamp(0.55rem, 0.7vw, 0.7rem);
-    background: var(--color-bg-alt);
-    padding: 3px 10px;
-    border-radius: 12px;
-    font-weight: 700;
-    color: var(--color-text-muted);
-}
-.etf-exchange-chevron {
-    font-size: clamp(0.7rem, 0.9vw, 0.9rem);
-    color: var(--color-text-muted);
-    transition: transform 0.3s ease;
-}
-.etf-exchange-card.expanded .etf-exchange-chevron { transform: rotate(180deg); }
-.etf-exchange-companies {
-    max-height: 0;
-    overflow: hidden;
-    transition: max-height 0.4s ease;
-}
-.etf-exchange-card.expanded .etf-exchange-companies { max-height: 3000px; }
+.etf-exchange-group.open .etf-exchange-companies-wrapper { display: block; }
 
-.etf-companies-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: clamp(8px, 1vw, 12px);
-    padding: clamp(12px, 1.5vw, 18px);
-}
+/* ===== COMPANY CARDS ===== */
 .etf-companies-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: clamp(10px, 1.2vw, 16px);
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 0.85rem;
+    margin-top: 0.95rem;
 }
 .etf-company-card {
-    background: #fff;
-    border: 2px solid var(--color-border);
-    border-radius: 10px;
-    padding: clamp(10px, 1.2vw, 14px);
-    cursor: pointer;
-    transition: all 0.25s ease;
+    background: #ffffff;
+    border: 1px solid #e3eaf3;
+    border-radius: 15px;
+    padding: 0.95rem;
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    position: relative;
+    gap: 0.65rem;
+    transition: border 0.15s, box-shadow 0.15s;
 }
 .etf-company-card:hover {
-    transform: translateY(-3px);
-    border-color: var(--color-accent);
-    box-shadow: 0 10px 24px rgba(43, 108, 176, 0.15);
+    border-color: #1f7a3d;
+    box-shadow: 0 6px 16px rgba(31, 122, 61, 0.08);
 }
-.etf-company-top { display: flex; align-items: flex-start; gap: 10px; }
-.etf-company-logo {
-    width: clamp(36px, 4vw, 44px);
-    height: clamp(36px, 4vw, 44px);
-    border-radius: 8px;
-    background: linear-gradient(135deg, #2b6cb0, #1a365d);
-    color: #fff;
+.etf-cc-top {
     display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 800;
-    font-size: clamp(0.7rem, 0.9vw, 0.85rem);
-    flex-shrink: 0;
-    letter-spacing: -0.5px;
-}
-.etf-company-info { flex: 1; min-width: 0; }
-.etf-company-symbol {
-    font-size: clamp(0.6rem, 0.75vw, 0.7rem);
-    font-weight: 800;
-    color: var(--color-accent);
-    letter-spacing: 0.5px;
-    display: block;
-    margin-bottom: 2px;
-}
-.etf-company-name {
-    font-size: clamp(0.7rem, 0.85vw, 0.82rem);
-    font-weight: 700;
-    color: var(--color-text);
-    line-height: 1.3;
-    display: -webkit-box;
-    -webkit-line-clamp: 2;
-    -webkit-box-orient: vertical;
-    overflow: hidden;
-}
-.etf-watch-btn {
-    background: transparent;
-    border: none;
-    color: var(--color-text-muted);
-    font-size: clamp(0.9rem, 1.1vw, 1.1rem);
-    cursor: pointer;
-    padding: 4px;
-    border-radius: 6px;
-    transition: all 0.2s ease;
-    flex-shrink: 0;
-    line-height: 1;
-}
-.etf-watch-btn:hover { background: rgba(230, 180, 44, 0.15); color: var(--color-primary-dark); transform: scale(1.15); }
-.etf-watch-btn.active { color: var(--color-primary); }
-.etf-company-price-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding-top: 8px;
-    border-top: 1px solid rgba(0, 0, 0, 0.06);
-}
-.etf-company-price {
-    font-size: clamp(0.8rem, 1.05vw, 0.98rem);
-    font-weight: 800;
-    color: var(--color-text);
-}
-.etf-company-price-currency { font-size: 0.7em; opacity: 0.7; margin-right: 3px; }
-.etf-company-change {
-    font-size: clamp(0.55rem, 0.7vw, 0.7rem);
-    font-weight: 800;
-    padding: 2px 8px;
-    border-radius: 10px;
-    white-space: nowrap;
-}
-.etf-company-change.positive { background: rgba(34, 197, 94, 0.15); color: #16a34a; }
-.etf-company-change.negative { background: rgba(239, 68, 68, 0.15); color: #dc2626; }
-.etf-company-change.neutral { background: var(--color-bg-alt); color: var(--color-text-muted); }
-.etf-company-actions { display: flex; gap: 6px; margin-top: 4px; }
-.etf-company-btn {
-    flex: 1;
-    padding: 6px 8px;
-    border-radius: 6px;
-    font-family: inherit;
-    font-weight: 700;
-    font-size: clamp(0.55rem, 0.7vw, 0.7rem);
-    cursor: pointer;
-    transition: all 0.2s ease;
-    min-height: 32px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    border: 2px solid transparent;
-}
-.etf-company-btn.buy { background: #16a34a; color: #fff; border-color: #15803d; }
-.etf-company-btn.buy:hover { background: #22c55e; transform: translateY(-1px); }
-.etf-company-btn.sell { background: #dc2626; color: #fff; border-color: #991b1b; }
-.etf-company-btn.sell:hover { background: #ef4444; transform: translateY(-1px); }
-.etf-portfolio-summary { margin-bottom: 14px; }
-.etf-empty {
-    display: none;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    padding: clamp(40px, 7vw, 80px) 20px;
-    text-align: center;
-    color: var(--color-text-muted);
-}
-.etf-empty i { font-size: clamp(2.4rem, 5vw, 3.5rem); opacity: 0.25; color: var(--color-accent); }
-.etf-empty p { font-size: clamp(0.75rem, 0.95vw, 0.95rem); font-weight: 600; }
-.etf-empty small { font-size: clamp(0.6rem, 0.75vw, 0.75rem); opacity: 0.75; }
-.etf-empty.show { display: flex; }
-.etf-footer {
-    padding: clamp(8px, 1vh, 12px) clamp(14px, 2vw, 24px);
-    border-top: 1px solid var(--color-border);
-    background: var(--color-bg-card);
-    text-align: center;
-    flex-shrink: 0;
-}
-.etf-footer-note {
-    font-size: clamp(0.55rem, 0.7vw, 0.7rem);
-    color: var(--color-text-muted);
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-    justify-content: center;
-}
-.etf-footer-note i { color: var(--color-accent); }
-.etf-footer-note strong { color: var(--color-primary-dark); }
-
-/* ----------------------------------------------------------------
-   §43. ETF DETAIL MODAL
-   ---------------------------------------------------------------- */
-.etf-detail-modal {
-    display: none;
-    position: fixed;
-    top: 0; left: 0;
-    width: 100%; height: 100%;
-    background: rgba(0, 0, 0, 0.8);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
-    z-index: 2700;
-    align-items: center;
-    justify-content: center;
-    padding: clamp(8px, 2vw, 24px);
-}
-.etf-detail-modal.active { display: flex; }
-.etf-detail-container {
-    background: #fff;
-    border-radius: var(--radius);
-    border: 2px solid var(--color-border);
-    width: 100%;
-    max-width: 680px;
-    max-height: 92vh;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
-    animation: entSlideIn 0.3s ease;
-}
-.etf-detail-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: clamp(12px, 1.6vw, 18px) clamp(14px, 2vw, 22px);
-    background: linear-gradient(135deg, #1a365d 0%, #2b6cb0 100%);
-    color: #fff;
-    flex-shrink: 0;
-}
-.etf-detail-header-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.etf-back-btn {
-    background: rgba(255, 255, 255, 0.15);
-    border: none;
-    color: #fff;
-    width: 36px; height: 36px;
-    border-radius: 50%;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: all 0.2s ease;
-    flex-shrink: 0;
-}
-.etf-back-btn:hover { background: rgba(255, 255, 255, 0.25); transform: scale(1.05); }
-.etf-detail-symbol {
-    font-size: clamp(0.6rem, 0.8vw, 0.75rem);
-    font-weight: 800;
-    color: #f0c040;
-    letter-spacing: 1px;
-    text-transform: uppercase;
-}
-.etf-detail-name {
-    font-size: clamp(0.85rem, 1.2vw, 1.1rem);
-    font-weight: 800;
-    color: #fff;
-    line-height: 1.2;
-    margin: 0;
-}
-.etf-detail-body {
-    flex: 1;
-    overflow-y: auto;
-    padding: clamp(14px, 2vw, 22px);
-    background: var(--color-bg-alt);
-}
-.etf-price-card {
-    background: #fff;
-    border-radius: var(--radius);
-    border: 2px solid var(--color-border);
-    padding: clamp(14px, 1.8vw, 20px);
-    margin-bottom: 14px;
-}
-.etf-price-main {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    margin-bottom: 6px;
-}
-.etf-price-value {
-    font-size: clamp(1.5rem, 2.6vw, 2.2rem);
-    font-weight: 900;
-    color: var(--color-text);
-    line-height: 1;
-}
-.etf-price-currency {
-    font-size: clamp(0.75rem, 1vw, 0.95rem);
-    font-weight: 700;
-    color: var(--color-text-muted);
-}
-.etf-price-change {
-    font-size: clamp(0.75rem, 0.95vw, 0.9rem);
-    font-weight: 800;
-    margin-bottom: 10px;
-}
-.etf-price-change.positive { color: #16a34a; }
-.etf-price-change.negative { color: #dc2626; }
-.etf-price-change.neutral { color: var(--color-text-muted); }
-.etf-price-meta {
-    display: flex;
-    justify-content: space-between;
-    gap: 8px;
-    font-size: clamp(0.55rem, 0.7vw, 0.7rem);
-    color: var(--color-text-muted);
-    padding-top: 10px;
-    border-top: 1px solid rgba(0, 0, 0, 0.06);
-    flex-wrap: wrap;
-}
-.etf-price-meta strong { color: var(--color-text); }
-.etf-stats-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
-    margin-bottom: 14px;
-}
-.etf-stat-item {
-    background: #fff;
-    border: 2px solid var(--color-border);
-    border-radius: 8px;
-    padding: 10px 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-}
-.etf-stat-item .etf-stat-label {
-    font-size: clamp(0.45rem, 0.6vw, 0.6rem);
-    color: var(--color-text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-    font-weight: 700;
-}
-.etf-stat-item .etf-stat-value {
-    font-size: clamp(0.7rem, 0.9vw, 0.85rem);
-    font-weight: 800;
-    color: var(--color-text);
-}
-.etf-detail-section {
-    background: #fff;
-    border-radius: var(--radius);
-    border: 2px solid var(--color-border);
-    padding: clamp(12px, 1.5vw, 18px);
-    margin-bottom: 14px;
-}
-.etf-detail-section-title {
-    font-size: clamp(0.75rem, 0.95vw, 0.9rem);
-    font-weight: 700;
-    color: var(--color-accent);
-    margin-bottom: 8px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-}
-.etf-detail-about {
-    font-size: clamp(0.65rem, 0.8vw, 0.8rem);
-    color: var(--color-text);
-    line-height: 1.6;
-    margin: 0;
-}
-.etf-trade-section {
-    background: #fff;
-    border-radius: var(--radius);
-    border: 2px solid var(--color-border);
-    overflow: hidden;
-}
-.etf-trade-tabs {
-    display: flex;
-    border-bottom: 2px solid var(--color-border);
-    background: var(--color-bg-card);
-}
-.etf-trade-tab {
-    flex: 1;
-    padding: clamp(10px, 1.3vw, 14px);
-    background: transparent;
-    border: none;
-    border-bottom: 3px solid transparent;
-    font-family: inherit;
-    font-weight: 800;
-    font-size: clamp(0.7rem, 0.85vw, 0.85rem);
-    color: var(--color-text-muted);
-    cursor: pointer;
-    transition: all 0.2s ease;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-}
-.etf-trade-tab:hover { background: rgba(43, 108, 176, 0.06); }
-.etf-trade-tab.active[data-trade-mode="buy"] {
-    color: #16a34a;
-    border-bottom-color: #16a34a;
-    background: #fff;
-}
-.etf-trade-tab.active[data-trade-mode="sell"] {
-    color: #dc2626;
-    border-bottom-color: #dc2626;
-    background: #fff;
-}
-#etfTradeForm { padding: clamp(14px, 1.8vw, 20px); }
-.etf-trade-summary {
-    background: var(--color-bg-alt);
-    border-radius: 8px;
-    padding: 12px 14px;
-    margin: 10px 0;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-.etf-trade-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: clamp(0.6rem, 0.75vw, 0.75rem);
-    color: var(--color-text-muted);
-}
-.etf-trade-row span:last-child { font-weight: 700; color: var(--color-text); }
-.etf-trade-row.commission-row { color: var(--color-primary-dark); }
-.etf-trade-row.commission-row span:last-child { color: var(--color-primary-dark); }
-.etf-trade-row.total-row {
-    border-top: 2px solid var(--color-border);
-    padding-top: 8px;
-    margin-top: 4px;
-    font-size: clamp(0.75rem, 0.95vw, 0.9rem);
-}
-.etf-trade-row.total-row span:last-child {
-    font-weight: 900;
-    color: var(--color-accent);
-    font-size: 1.1em;
-}
-.etf-trade-status {
-    padding: 10px 12px;
-    border-radius: 8px;
-    font-size: clamp(0.65rem, 0.8vw, 0.8rem);
-    margin: 8px 0;
-    font-weight: 600;
-}
-.etf-trade-status.success { background: #d4edda; color: #155724; border: 2px solid #c3e6cb; }
-.etf-trade-status.error { background: #f8d7da; color: #721c24; border: 2px solid #f5c6cb; }
-.etf-trade-actions { display: flex; gap: 8px; margin-top: 12px; }
-.etf-trade-submit-btn,
-.etf-trade-cancel-btn {
-    padding: clamp(10px, 1.2vh, 13px) clamp(14px, 1.5vw, 20px);
-    border-radius: 8px;
-    font-family: inherit;
-    font-weight: 800;
-    font-size: clamp(0.7rem, 0.85vw, 0.85rem);
-    cursor: pointer;
-    transition: all 0.2s ease;
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-}
-.etf-trade-submit-btn {
-    flex: 1;
-    background: #16a34a;
-    color: #fff;
-    border: 2px solid #15803d;
-}
-.etf-trade-submit-btn:hover { background: #22c55e; transform: translateY(-1px); }
-.etf-trade-submit-btn.sell-mode { background: #dc2626; border-color: #991b1b; }
-.etf-trade-submit-btn.sell-mode:hover { background: #ef4444; }
-.etf-trade-cancel-btn {
-    background: var(--color-bg-alt);
-    color: var(--color-text-muted);
-    border: 2px solid var(--color-border);
-}
-.etf-trade-cancel-btn:hover { background: #e2e6ea; color: var(--color-text); }
-
-/* ----------------------------------------------------------------
-   §44. ETF PORTFOLIO MODAL
-   ---------------------------------------------------------------- */
-.etf-portfolio-modal {
-    display: none;
-    position: fixed;
-    top: 0; left: 0;
-    width: 100%; height: 100%;
-    background: rgba(0, 0, 0, 0.8);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
-    z-index: 2700;
-    align-items: center;
-    justify-content: center;
-    padding: clamp(8px, 2vw, 24px);
-}
-.etf-portfolio-modal.active { display: flex; }
-.etf-portfolio-container {
-    background: #fff;
-    border-radius: var(--radius);
-    border: 2px solid var(--color-border);
-    width: 100%;
-    max-width: 700px;
-    max-height: 92vh;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.5);
-    animation: entSlideIn 0.3s ease;
-}
-.etf-portfolio-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: clamp(12px, 1.6vw, 18px) clamp(14px, 2vw, 22px);
-    background: linear-gradient(135deg, #1a365d 0%, #2b6cb0 100%);
-    color: #fff;
-    flex-shrink: 0;
-    border-radius: var(--radius) var(--radius) 0 0;
-}
-.etf-portfolio-title {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-size: clamp(0.9rem, 1.2vw, 1.15rem);
-    font-weight: 800;
-    color: #fff;
-}
-.etf-portfolio-title i { color: #f0c040; }
-.etf-portfolio-body {
-    flex: 1;
-    overflow-y: auto;
-    padding: clamp(14px, 2vw, 22px);
-    background: var(--color-bg-alt);
-}
-.etf-portfolio-stats {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 10px;
-    margin-bottom: 16px;
-}
-.etf-portfolio-stat {
-    background: #fff;
-    border: 2px solid var(--color-border);
-    border-radius: 10px;
-    padding: clamp(12px, 1.5vw, 16px);
-    text-align: center;
-}
-.etf-portfolio-stat-label {
-    font-size: clamp(0.5rem, 0.65vw, 0.65rem);
-    color: var(--color-text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-    font-weight: 700;
-    display: block;
-    margin-bottom: 4px;
-}
-.etf-portfolio-stat-value {
-    font-size: clamp(0.85rem, 1.15vw, 1.05rem);
-    font-weight: 900;
-    color: var(--color-accent);
-    display: block;
-}
-.etf-portfolio-holdings { display: flex; flex-direction: column; gap: 8px; }
-.etf-holding-row {
-    background: #fff;
-    border: 2px solid var(--color-border);
-    border-radius: 10px;
-    padding: clamp(10px, 1.2vw, 14px);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    transition: all 0.2s ease;
-    flex-wrap: wrap;
-}
-.etf-holding-row:hover { border-color: var(--color-accent); }
-.etf-holding-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
-.etf-holding-logo {
-    width: 40px; height: 40px;
-    border-radius: 8px;
-    background: linear-gradient(135deg, #2b6cb0, #1a365d);
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 800;
-    font-size: 0.75rem;
-    flex-shrink: 0;
-}
-.etf-holding-info { display: flex; flex-direction: column; min-width: 0; }
-.etf-holding-symbol {
-    font-size: clamp(0.6rem, 0.75vw, 0.72rem);
-    font-weight: 800;
-    color: var(--color-accent);
-    letter-spacing: 0.4px;
-}
-.etf-holding-name {
-    font-size: clamp(0.65rem, 0.8vw, 0.78rem);
-    font-weight: 700;
-    color: var(--color-text);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.etf-holding-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.etf-holding-qty { display: flex; flex-direction: column; text-align: right; }
-.etf-holding-qty-label {
-    font-size: clamp(0.45rem, 0.6vw, 0.6rem);
-    color: var(--color-text-muted);
-    text-transform: uppercase;
-    font-weight: 700;
-}
-.etf-holding-qty-value {
-    font-size: clamp(0.7rem, 0.9vw, 0.85rem);
-    font-weight: 800;
-    color: var(--color-text);
-}
-.etf-holding-value {
-    font-size: clamp(0.75rem, 1vw, 0.9rem);
-    font-weight: 900;
-    color: var(--color-accent);
-    white-space: nowrap;
-}
-.etf-holding-sell-btn {
-    padding: 6px 12px;
-    border-radius: 6px;
-    background: #dc2626;
-    color: #fff;
-    border: 2px solid #991b1b;
-    font-family: inherit;
-    font-weight: 700;
-    font-size: clamp(0.55rem, 0.7vw, 0.7rem);
-    cursor: pointer;
-    transition: all 0.2s ease;
-    min-height: 32px;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-}
-.etf-holding-sell-btn:hover { background: #ef4444; transform: translateY(-1px); }
-
-/* Responsive */
-@media (max-width: 480px) {
-    .etf-wallet-bar { flex-direction: column; align-items: stretch; }
-    .etf-wallet-stats { justify-content: space-between; width: 100%; }
-    .etf-stats-grid { grid-template-columns: repeat(2, 1fr); }
-    .etf-companies-grid,
-    .etf-companies-list { grid-template-columns: 1fr; }
-    .etf-portfolio-stats { grid-template-columns: 1fr; }
-    .etf-trade-actions { flex-direction: column; }
-    .etf-holding-row { flex-direction: column; align-items: stretch; }
-    .etf-holding-right { justify-content: space-between; }
-    .etf-detail-container,
-    .etf-portfolio-container { max-width: 100%; }
-}
-@media (min-width: 481px) and (max-width: 768px) {
-    .etf-companies-grid,
-    .etf-companies-list { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
-}
-@media (min-width: 1441px) and (max-width: 1920px) {
-    .etf-container { max-width: 1350px; }
-    .etf-companies-grid,
-    .etf-companies-list { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
-}
-@media (min-width: 1921px) {
-    .etf-container { max-width: 1500px; }
-    .etf-companies-grid,
-    .etf-companies-list { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
-    .etf-detail-container { max-width: 780px; }
-    .etf-portfolio-container { max-width: 800px; }
-}
-/* ================================================================
-   LuSE MARKET — light theme (matches .etf-content bg)
-   ================================================================ */
-
-/* Panel visibility */
-.etf-panel { display: none; }
-.etf-panel.active { display: block; }
-#etf-panel-luse.active { display: block !important; }
-
-/* ---- Summary banner ---- */
-.etf-luse-banner {
-    display: grid;
-    grid-template-columns: minmax(220px, 1fr) auto;
-    gap: 14px;
-    padding: 14px 16px;
-    margin-bottom: 14px;
-    background: linear-gradient(135deg, #e8f5ec, #f0f9f3);
-    border: 2px solid #1f7a3d;
-    border-radius: 12px;
-    color: #1a202c;
-}
-
-.etf-luse-index {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding-right: 14px;
-    border-right: 1px solid rgba(31, 122, 61, 0.25);
-}
-
-.etf-luse-index-label {
-    font-size: 0.72rem;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: #4a5568;
-    font-weight: 700;
-}
-
-.etf-luse-index-values {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-}
-
-.etf-luse-index-value {
-    font-size: 1.45rem;
-    font-weight: 900;
-    color: #1a202c;
-}
-
-.etf-luse-index-change {
-    font-size: 0.92rem;
-    font-weight: 800;
-}
-
-.etf-luse-index-change.etf-up   { color: #15803d; }
-.etf-luse-index-change.etf-down { color: #dc2626; }
-
-.etf-luse-index-date {
-    font-size: 0.72rem;
-    color: #4a5568;
-}
-
-.etf-luse-stats {
-    display: grid;
-    grid-template-columns: repeat(6, minmax(70px, 1fr));
-    gap: 8px;
-    align-self: center;
-}
-
-.etf-luse-stat {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-}
-
-.etf-luse-stat-label {
-    font-size: 0.66rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: #4a5568;
-    font-weight: 700;
-}
-
-.etf-luse-stat-value {
-    font-size: 0.88rem;
-    font-weight: 800;
-    color: #1a202c;
-}
-
-.etf-luse-stat-value.etf-up   { color: #15803d; }
-.etf-luse-stat-value.etf-down { color: #dc2626; }
-
-/* ---- Movers strip ---- */
-.etf-luse-movers {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    margin-bottom: 16px;
-}
-
-.etf-luse-movers-block {
-    background: #fff;
-    border: 2px solid var(--color-border);
-    border-radius: 10px;
-    padding: 10px 14px;
-}
-
-.etf-luse-movers-title {
-    font-size: 0.78rem;
-    font-weight: 800;
-    color: #1a202c;
-    margin-bottom: 8px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-}
-
-.etf-luse-movers-title i.fa-arrow-trend-up   { color: #15803d; }
-.etf-luse-movers-title i.fa-arrow-trend-down { color: #dc2626; }
-
-.etf-luse-movers-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.etf-luse-mover {
-    display: grid;
-    grid-template-columns: 1fr auto auto;
-    align-items: center;
-    gap: 10px;
-    font-size: 0.82rem;
-    padding: 4px 0;
-    border-bottom: 1px solid rgba(0, 0, 0, 0.07);
-}
-.etf-luse-mover:last-child { border-bottom: 0; }
-
-.etf-luse-mover-symbol {
-    font-weight: 800;
-    color: #1a202c;
-    letter-spacing: 0.03em;
-}
-
-.etf-luse-mover-price {
-    color: #4a5568;
-    font-variant-numeric: tabular-nums;
-    font-weight: 600;
-}
-
-.etf-luse-mover-change {
-    font-weight: 800;
-    font-variant-numeric: tabular-nums;
-}
-
-.etf-luse-mover-change.etf-up   { color: #15803d; }
-.etf-luse-mover-change.etf-down { color: #dc2626; }
-
-/* ---- Company card layout (LuSE-specific) ---- */
-.etf-company-card-head {
-    display: flex;
-    justify-content: space-between;
     align-items: flex-start;
-    gap: 8px;
+    justify-content: space-between;
+    gap: 0.55rem;
 }
-
-.etf-company-card-titles {
+.etf-cc-left { display: flex; align-items: center; gap: 0.6rem; min-width: 0; }
+.etf-cc-ticker-badge {
+    width: 38px;
+    height: 38px;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #0b2a4a 0%, #1a4b7a 100%);
+    color: #ffffff;
+    font-weight: 800;
+    font-size: 0.72rem;
     display: flex;
-    flex-direction: column;
-    min-width: 0;
-    flex: 1;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    letter-spacing: 0.02em;
 }
-
-.etf-company-board {
+.etf-cc-title-wrap { display: flex; flex-direction: column; min-width: 0; }
+.etf-cc-ticker-label {
     font-size: 0.62rem;
     font-weight: 800;
-    letter-spacing: 0.05em;
+    color: #1a4b7a;
     text-transform: uppercase;
-    color: #1f7a3d;
-    background: rgba(31, 122, 61, 0.12);
-    padding: 2px 8px;
-    border-radius: 4px;
-    flex-shrink: 0;
-    align-self: flex-start;
-    white-space: nowrap;
+    letter-spacing: 0.03em;
 }
-
-.etf-company-card-price {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-    padding-top: 8px;
-    border-top: 1px solid rgba(0, 0, 0, 0.07);
-}
-
-.etf-company-card-meta {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 6px;
-    padding-top: 6px;
-}
-
-.etf-company-card-meta > div {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    min-width: 0;
-}
-
-.etf-company-card-meta > div > span {
-    font-size: 0.56rem;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: #6b7280;
+.etf-cc-name {
+    font-size: 0.8rem;
     font-weight: 700;
+    color: #0d1e30;
+    line-height: 1.25;
 }
+.etf-cc-star {
+    background: transparent;
+    border: none;
+    font-size: 0.95rem;
+    color: #8a99ad;
+    cursor: pointer;
+    transition: color 0.15s, transform 0.15s;
+    padding: 2px;
+}
+.etf-cc-star:hover { transform: scale(1.15); color: #f59e0b; }
+.etf-cc-star.active { color: #f59e0b; }
 
-.etf-company-card-meta > div > strong {
-    font-size: 0.72rem;
-    font-weight: 800;
-    color: #1a202c;
-    overflow: hidden;
-    text-overflow: ellipsis;
+.etf-cc-middle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 0.12rem;
+    gap: 0.45rem;
+}
+.etf-cc-price { font-size: 0.92rem; font-weight: 800; color: #0d1e30; }
+.etf-cc-price small { font-size: 0.67rem; font-weight: 700; color: #5e6f88; margin-right: 3px; }
+.etf-cc-pct {
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.18rem 0.5rem;
+    border-radius: 20px;
     white-space: nowrap;
 }
+.etf-cc-pct.positive { background: #e6f7ed; color: #1f7a3d; }
+.etf-cc-pct.negative { background: #fdecec; color: #b91c1c; }
+.etf-cc-pct.neutral { background: #eef3f8; color: #5e6f88; }
 
-.etf-company-card-meta .etf-up   { color: #15803d; }
-.etf-company-card-meta .etf-down { color: #dc2626; }
-
-.etf-company-card-actions {
+.etf-cc-trade-btn {
+    width: 100%;
+    background: #22a055;
+    border: none;
+    color: #ffffff;
+    padding: 0.52rem 0.85rem;
+    border-radius: 9px;
+    font-weight: 700;
+    font-size: 0.76rem;
     display: flex;
-    gap: 6px;
-    margin-top: 4px;
-}
-
-.etf-company-buy {
-    flex: 1;
-    padding: 7px 10px;
-    border-radius: 6px;
-    background: #1f7a3d;
-    color: #fff;
-    border: 2px solid #155a2c;
-    font-family: inherit;
-    font-weight: 800;
-    font-size: 0.7rem;
-    cursor: pointer;
-    transition: all 0.2s ease;
-    min-height: 32px;
-    display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 0.35rem;
+    cursor: pointer;
+    transition: background 0.15s, box-shadow 0.15s;
+}
+.etf-cc-trade-btn:hover {
+    background: #1b8546;
+    box-shadow: 0 4px 12px rgba(34, 160, 85, 0.25);
 }
 
-.etf-company-buy:hover {
-    background: #22c55e;
-    transform: translateY(-1px);
-}
-
-/* Apply the etf-company-change positive/negative styles (already defined for .positive/.negative,
-   but the renderer emits .etf-up/.etf-down — make them work too) */
-.etf-company-change.etf-up {
-    background: rgba(34, 197, 94, 0.15);
-    color: #15803d;
-}
-.etf-company-change.etf-down {
-    background: rgba(239, 68, 68, 0.15);
-    color: #dc2626;
-}
-
-/* ---- Responsive ---- */
-@media (max-width: 900px) {
-    .etf-luse-banner { grid-template-columns: 1fr; }
-    .etf-luse-index {
-        border-right: 0;
-        border-bottom: 1px solid rgba(31, 122, 61, 0.25);
-        padding-right: 0;
-        padding-bottom: 10px;
-    }
-    .etf-luse-stats { grid-template-columns: repeat(3, 1fr); }
-    .etf-company-card-meta { grid-template-columns: repeat(2, 1fr); }
-}
-
-@media (max-width: 640px) {
-    .etf-luse-movers { grid-template-columns: 1fr; }
-    .etf-luse-stats  { grid-template-columns: repeat(2, 1fr); }
-    .etf-luse-index-value { font-size: 1.2rem; }
-}
-/* ================================================================
-   LuSE — TREND CHARTS
-   ================================================================ */
-.etf-luse-trends {
+/* ===== LUSE-STYLE MARKET DATA ===== */
+.etf-luse-metrics-banner {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-    gap: 14px;
-    margin-bottom: 16px;
+    grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+    gap: 0.9rem;
+    margin-bottom: 1.35rem;
 }
-
-.etf-luse-chart {
-    background: #fff;
-    border: 2px solid var(--color-border);
-    border-radius: 10px;
-    padding: 12px 14px 8px;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-.etf-luse-chart:hover {
-    border-color: var(--color-accent);
-    box-shadow: 0 6px 18px rgba(43, 108, 176, 0.10);
-}
-
-.etf-luse-chart-title {
-    font-size: 0.78rem;
-    font-weight: 800;
-    color: #1a202c;
-    margin-bottom: 8px;
-    letter-spacing: 0.02em;
-    padding-bottom: 6px;
-    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
-}
-
-.etf-luse-chart-svg {
-    width: 100%;
-    height: auto;
-    display: block;
-    overflow: visible;
-}
-
-@media (max-width: 640px) {
-    .etf-luse-trends { grid-template-columns: 1fr; }
-}
-/* ================================================================
-   LUSE MARKET TREND (Specific to LuSE Tab inside ETF Hub)
-   ================================================================ */
-
-/* Top Metrics Banner */
-.luse-metrics-banner {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-    gap: 16px;
-    background: #ebf8ff; /* Light blue theme matching ETF hub */
-    border: 1px solid #bee3f8;
-    border-radius: 8px;
-    padding: 16px;
-    margin-bottom: 20px;
-}
-
-.luse-metric-card {
+.etf-luse-metric-card {
+    background: #f9fcff;
+    border: 1px solid #e3eaf3;
+    border-radius: 18px;
+    padding: 0.95rem 1.1rem;
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 0.18rem;
 }
-
-.lm-label {
-    font-size: 0.75rem;
-    color: #718096;
+.etf-lm-label {
+    font-size: 0.62rem;
     text-transform: uppercase;
-    font-weight: 600;
-    letter-spacing: 0.5px;
-}
-
-.lm-value {
-    font-size: 1.3rem;
+    letter-spacing: 0.04em;
+    color: #5e6f88;
     font-weight: 700;
-    color: #1a365d;
 }
+.etf-lm-value { font-size: 1.15rem; font-weight: 800; color: #0b2a4a; }
+.etf-lm-change { font-size: 0.72rem; font-weight: 700; }
+.etf-lm-change.negative { color: #b91c1c; }
+.etf-lm-change.positive { color: #1f7a3d; }
+.etf-lm-sub { font-size: 0.66rem; color: #5e6f88; }
 
-.lm-change {
-    font-size: 0.85rem;
-    font-weight: 600;
-}
-
-.lm-change.negative { color: #e53e3e; }
-.lm-change.positive { color: #38a169; }
-
-.lm-sub {
-    font-size: 0.75rem;
-    color: #718096;
-    margin-top: 2px;
-}
-
-/* Sub-Navigation Tabs */
-.luse-sub-nav {
+.etf-luse-sub-nav {
     display: flex;
-    gap: 8px;
-    border-bottom: 1px solid #e2e8f0;
-    margin-bottom: 16px;
-    overflow-x: auto;
-    padding-bottom: 8px;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+    margin-bottom: 1.35rem;
+    border-bottom: 1px solid #eef3f8;
+    padding-bottom: 0.45rem;
 }
-
-.luse-nav-btn {
+.etf-luse-nav-btn {
     background: transparent;
-    border: 1px solid transparent;
-    padding: 8px 16px;
-    border-radius: 6px;
+    border: none;
+    padding: 0.45rem 0.95rem;
+    border-radius: 40px;
+    font-weight: 700;
+    font-size: 0.78rem;
+    color: #5b6f87;
     cursor: pointer;
-    font-weight: 600;
-    font-size: 0.9rem;
-    color: #718096;
-    transition: 0.2s;
-    white-space: nowrap;
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 0.35rem;
+    transition: background 0.15s, color 0.15s;
 }
-
-.luse-nav-btn:hover {
-    background: #f7fafc;
-}
-
-.luse-nav-btn.active {
-    background: #ebf8ff;
-    color: #2b6cb0;
-    border-color: #bee3f8;
-}
-
-/* Content Panels */
-.luse-tab-content {
-    display: none;
-    animation: fadeIn 0.2s ease;
-}
-
-.luse-tab-content.active {
-    display: block;
-}
-
-@keyframes fadeIn {
-    from { opacity: 0; transform: translateY(4px); }
-    to { opacity: 1; transform: none; }
-}
-
-/* Tables */
-.luse-table-scroll {
+.etf-luse-nav-btn.active { background: #1f7a3d; color: #ffffff; }
+.etf-luse-nav-btn:hover:not(.active) { background: #eef3f8; color: #0b2a4a; }
+.etf-luse-panels-wrapper { margin-top: 0.45rem; }
+.etf-luse-tab-content { display: none; }
+.etf-luse-tab-content.active { display: block; }
+.etf-luse-table-scroll {
     overflow-x: auto;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
+    border-radius: 15px;
+    border: 1px solid #e3eaf3;
 }
-
-.luse-data-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.9rem;
-}
-
-.luse-data-table.compact th,
-.luse-data-table.compact td {
-    padding: 8px 12px;
-}
-
-.luse-data-table th {
-    background: #f7fafc;
-    color: #718096;
-    text-transform: uppercase;
-    font-size: 0.75rem;
-    font-weight: 600;
+.etf-luse-data-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+.etf-luse-data-table th {
     text-align: left;
-    padding: 12px;
-    border-bottom: 1px solid #e2e8f0;
+    padding: 0.8rem 0.85rem;
+    background: #f9fcff;
+    color: #5e6f88;
+    font-weight: 700;
+    font-size: 0.66rem;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    border-bottom: 1px solid #e3eaf3;
+    white-space: nowrap;
 }
-
-.luse-data-table td {
-    padding: 12px;
-    border-bottom: 1px solid #e2e8f0;
-    color: #2d3748;
+.etf-luse-data-table td {
+    padding: 0.7rem 0.85rem;
+    border-bottom: 1px solid #eef3f8;
+    color: #0d1e30;
+    font-weight: 500;
 }
-
-.luse-data-table tr:hover {
-    background: #fcfcfc;
+.etf-luse-data-table tbody tr:hover td { background: #fafffc; }
+.etf-text-green { color: #1f7a3d; }
+.etf-text-red { color: #b91c1c; }
+.etf-luse-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.35rem; }
+.etf-luse-card-box {
+    background: #ffffff;
+    border: 1px solid #e3eaf3;
+    border-radius: 18px;
+    padding: 1.1rem 1.3rem;
+    box-shadow: 0 4px 12px rgba(0, 20, 40, 0.02);
 }
-
-.luse-data-table tr:last-child td {
-    border-bottom: none;
-}
-
-/* Utilities */
-.luse-change.positive { color: #38a169; font-weight: 600; }
-.luse-change.negative { color: #e53e3e; font-weight: 600; }
-.luse-change.neutral { color: #718096; font-weight: 600; }
-
-/* Cards & Grids */
-.luse-grid-2 {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 20px;
-}
-
-@media (max-width: 768px) {
-    .luse-grid-2 {
-        grid-template-columns: 1fr;
-    }
-}
-
-.luse-card-box {
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    padding: 16px;
-    background: #fff;
-}
-
-.card-title {
-    margin: 0 0 16px 0;
-    font-size: 1rem;
-    color: #2d3748;
+.etf-card-title {
+    font-size: 0.88rem;
+    font-weight: 700;
+    margin-bottom: 0.75rem;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 0.45rem;
 }
-
-.card-title.text-green { color: #38a169; }
-.card-title.text-red { color: #e53e3e; }
-
-/* Lists */
-.luse-list {
-    list-style: none;
-    padding: 0;
-    margin: 0;
-}
-
-.luse-list li {
+.etf-luse-list { list-style: none; font-size: 0.78rem; }
+.etf-luse-list li {
     display: flex;
     justify-content: space-between;
-    padding: 10px 0;
-    border-bottom: 1px dashed #e2e8f0;
+    padding: 0.45rem 0;
+    border-bottom: 1px solid #eef3f8;
+    gap: 0.7rem;
+}
+.etf-luse-news-list { list-style: none; font-size: 0.78rem; }
+.etf-luse-news-list li {
+    padding: 0.55rem 0;
+    border-bottom: 1px solid #eef3f8;
+    display: flex;
+    gap: 0.7rem;
+    align-items: flex-start;
+}
+.etf-luse-news-list li i { color: #1f7a3d; margin-top: 0.2rem; }
+
+.etf-empty {
+    text-align: center;
+    padding: 2.6rem 1rem;
+    color: #7b8ca3;
+    display: none;
+}
+.etf-empty i { font-size: 2.3rem; color: #cbd5e1; margin-bottom: 0.7rem; }
+.etf-empty p { font-weight: 700; font-size: 0.92rem; }
+.etf-empty small { font-size: 0.72rem; }
+
+/* ===== STOCK DETAIL & ORDER MODAL ===== */
+.etf-trade-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 22, 40, 0.68);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9800;
+    padding: 1.2rem;
+}
+.etf-trade-modal[hidden] { display: none; }
+.etf-trade-sheet {
+    width: 100%;
+    max-width: 610px;
+    max-height: 92vh;
+    background: #f4f7fb;
+    border-radius: 20px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 32px 64px -12px rgba(0, 20, 40, 0.5);
+    animation: etfModalFadeIn 0.2s ease-out;
+}
+.etf-trade-sheet-header {
+    background: linear-gradient(135deg, #0b2a4a 0%, #1a4b7a 100%);
+    color: #ffffff;
+    padding: 0.95rem 1.2rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+}
+.etf-trade-sheet-header-left { display: flex; align-items: center; gap: 0.8rem; }
+.etf-trade-back-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255, 255, 255, 0.16);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
     font-size: 0.9rem;
-    color: #2d3748;
 }
-
-.luse-list li:last-child {
-    border-bottom: none;
+.etf-trade-back-btn:hover { background: rgba(255, 255, 255, 0.28); }
+.etf-trade-header-ticker { font-size: 0.72rem; font-weight: 800; color: #8fd6a8; letter-spacing: 0.04em; }
+.etf-trade-header-name { font-size: 0.96rem; font-weight: 800; color: #ffffff; }
+.etf-trade-sheet-body {
+    padding: 1rem 1.2rem 1.3rem;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
 }
-
-/* News List */
-.luse-news-list {
-    padding-left: 20px;
-    margin: 0;
+.etf-trade-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.6rem;
+}
+.etf-trade-stat-box {
+    background: #ffffff;
+    border: 1px solid #dce5f0;
+    border-radius: 11px;
+    padding: 0.55rem 0.7rem;
+}
+.etf-trade-stat-label {
+    font-size: 0.58rem;
+    font-weight: 700;
+    color: #5e6f88;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    display: block;
+}
+.etf-trade-stat-value {
+    font-size: 0.82rem;
+    font-weight: 800;
+    color: #0d1e30;
+    margin-top: 2px;
+    display: block;
+}
+.etf-trade-about-box {
+    background: #ffffff;
+    border: 1px solid #dce5f0;
+    border-radius: 13px;
+    padding: 0.75rem 0.95rem;
+}
+.etf-trade-about-title {
+    font-size: 0.76rem;
+    font-weight: 800;
+    color: #1a4b7a;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    margin-bottom: 0.25rem;
+}
+.etf-trade-about-text { font-size: 0.76rem; color: #33475b; line-height: 1.4; }
+.etf-trade-order-panel {
+    background: #ffffff;
+    border: 1px solid #dce5f0;
+    border-radius: 15px;
+    overflow: hidden;
+}
+.etf-trade-mode-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: #f4f7fb;
+    border-bottom: 1px solid #dce5f0;
+}
+.etf-trade-mode-tab {
+    background: transparent;
+    border: none;
+    padding: 0.75rem;
+    font-weight: 800;
+    font-size: 0.8rem;
+    color: #5e6f88;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    border-bottom: 3px solid transparent;
+}
+.etf-trade-mode-tab.active-buy {
+    background: #ffffff;
+    color: #1f7a3d;
+    border-bottom-color: #1f7a3d;
+}
+.etf-trade-mode-tab.active-sell {
+    background: #ffffff;
+    color: #b91c1c;
+    border-bottom-color: #b91c1c;
+}
+.etf-trade-order-form {
+    padding: 0.95rem 1.05rem 1.15rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+.etf-trade-field-label { font-size: 0.78rem; font-weight: 800; color: #0d1e30; }
+.etf-trade-field-label span { color: #b91c1c; }
+.etf-trade-input {
+    width: 100%;
+    border: 1.5px solid #d9e1ec;
+    border-radius: 9px;
+    padding: 0.65rem 0.85rem;
+    font-size: 0.95rem;
+    font-weight: 700;
+    color: #0d1e30;
+    outline: none;
+    transition: border 0.15s, box-shadow 0.15s;
+    background: #ffffff;
+}
+.etf-trade-input:focus {
+    border-color: #1f7a3d;
+    box-shadow: 0 0 0 3px rgba(31, 122, 61, 0.12);
+}
+.etf-trade-helper { font-size: 0.66rem; color: #5e6f88; font-style: italic; }
+.etf-trade-summary-box {
+    background: #f0f4f9;
+    border-radius: 11px;
+    padding: 0.8rem 0.95rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+.etf-trade-summary-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.76rem;
+    color: #33475b;
+}
+.etf-trade-summary-row strong { color: #0d1e30; font-weight: 700; }
+.etf-trade-summary-row.commission { color: #b45309; font-weight: 700; }
+.etf-trade-summary-row.total {
+    border-top: 1px solid #cfdbe8;
+    padding-top: 0.5rem;
+    margin-top: 0.18rem;
     font-size: 0.9rem;
-    line-height: 1.6;
-    color: #2d3748;
+    font-weight: 800;
+    color: #0b2a4a;
 }
-
-.luse-news-list li {
-    margin-bottom: 8px;
+.etf-trade-summary-row.total strong { color: #1a4b7a; font-size: 0.98rem; }
+.etf-trade-actions-row { display: flex; gap: 0.6rem; align-items: center; }
+.etf-trade-confirm-btn {
+    flex: 1;
+    background: #1f7a3d;
+    border: none;
+    color: #ffffff;
+    padding: 0.75rem 0.95rem;
+    border-radius: 9px;
+    font-weight: 800;
+    font-size: 0.82rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    transition: background 0.15s;
 }
+.etf-trade-confirm-btn:hover { background: #166a32; }
+.etf-trade-confirm-btn.sell-mode { background: #b91c1c; }
+.etf-trade-confirm-btn.sell-mode:hover { background: #991b1b; }
+.etf-trade-cancel-btn {
+    background: #eef3f8;
+    border: 1px solid #cfdbe8;
+    color: #33475b;
+    padding: 0.75rem 1rem;
+    border-radius: 9px;
+    font-weight: 700;
+    font-size: 0.8rem;
+    cursor: pointer;
+}
+.etf-trade-cancel-btn:hover { background: #e2eaf2; }
 
-/* Notes */
-.luse-note {
-    font-size: 0.9rem;
-    background: #f7fafc;
-    border-left: 4px solid #2b6cb0;
-    padding: 12px;
-    border-radius: 4px;
+/* ===== WALLET / PAYMENT SHEET ===== */
+.etf-pay-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(10, 22, 40, 0.7);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 9900;
+    padding: 1.2rem;
+    font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+.etf-pay-modal[hidden] { display: none; }
+.etf-payment-container {
+    background: #ffffff;
+    padding: 22px;
+    border-radius: 15px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28);
+    width: 100%;
+    max-width: 440px;
+    max-height: 92vh;
+    overflow-y: auto;
+    animation: etfModalFadeIn 0.2s ease-out;
+}
+.etf-pay-wallet-badge {
+    background: #f0f7f2;
+    border: 1px solid #cfe6d8;
+    border-radius: 11px;
+    padding: 0.7rem 0.85rem;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+.etf-pay-wallet-badge span {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #1f5e3a;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+.etf-pay-wallet-badge strong { font-size: 0.92rem; font-weight: 800; color: #0b2a4a; }
+.etf-payment-container h2 {
+    color: #333;
+    margin-bottom: 4px;
+    text-align: center;
+    font-size: 1.25rem;
+}
+.etf-payment-container .etf-pay-subtitle {
+    color: #777;
+    font-size: 12.5px;
+    text-align: center;
     margin-bottom: 16px;
-    line-height: 1.5;
-    color: #2d3748;
 }
+.etf-pay-form-group { margin-bottom: 14px; position: relative; }
+.etf-pay-form-group label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 700;
+    color: #444;
+    font-size: 12.5px;
+}
+.etf-pay-input-field {
+    width: 100%;
+    padding: 10px 13px;
+    background-color: #fff;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    font-size: 14.5px;
+    color: #333;
+    outline: none;
+    transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.etf-pay-input-field:focus {
+    border-color: #1a73e8;
+    box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.15);
+}
+.etf-transaction-types {
+    display: flex;
+    gap: 7px;
+    margin-bottom: 11px;
+    background: #f0f0f0;
+    padding: 4px;
+    border-radius: 8px;
+}
+.etf-type-btn {
+    flex: 1;
+    padding: 8px;
+    border: none;
+    background: transparent;
+    border-radius: 6px;
+    font-weight: 700;
+    font-size: 12.5px;
+    cursor: pointer;
+    color: #666;
+    transition: all 0.25s ease;
+}
+.etf-type-btn:hover { color: #333; }
+.etf-type-btn.active {
+    background: #fff;
+    color: #1a73e8;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.1);
+}
+.etf-converter-box {
+    background-color: #f8f9fa;
+    padding: 13px;
+    border-radius: 8px;
+    border: 1px solid #e0e0e0;
+    margin-bottom: 14px;
+}
+.etf-converter-row { display: flex; gap: 9px; margin-bottom: 9px; }
+.etf-converter-col { flex: 1; min-width: 0; }
+.etf-converted-result {
+    text-align: center;
+    font-size: 16px;
+    font-weight: 800;
+    color: #1a73e8;
+    margin-top: 7px;
+    min-height: 20px;
+}
+.etf-conversion-rate {
+    text-align: center;
+    font-size: 10.5px;
+    color: #777;
+    margin-top: 3px;
+}
+.etf-pay-dropdown { position: relative; width: 100%; }
+.etf-pay-dropdown-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    padding: 9px 11px;
+    background-color: #fff;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: border-color 0.25s ease;
+    user-select: none;
+}
+.etf-pay-dropdown-trigger:hover { border-color: #b3b3b3; }
+.etf-pay-dropdown-trigger.active {
+    border-color: #1a73e8;
+    box-shadow: 0 0 0 3px rgba(26, 115, 232, 0.15);
+}
+.etf-pay-selected-content {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: #333;
+    font-weight: 600;
+    font-size: 12.5px;
+    min-width: 0;
+}
+.etf-pay-arrow {
+    border: solid #333;
+    border-width: 0 2px 2px 0;
+    display: inline-block;
+    padding: 3.5px;
+    transform: rotate(45deg);
+    transition: transform 0.25s ease;
+    margin-right: 4px;
+    flex-shrink: 0;
+}
+.etf-pay-dropdown-trigger.active .etf-pay-arrow { transform: rotate(-135deg); }
+.etf-pay-dropdown-options {
+    position: absolute;
+    top: calc(100% + 5px);
+    left: 0;
+    width: 100%;
+    background: #fff;
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+    z-index: 120;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-8px);
+    transition: all 0.2s ease;
+    max-height: 215px;
+    overflow-y: auto;
+}
+.etf-pay-dropdown-options.show {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+.etf-pay-dropdown-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 11px;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+    border-bottom: 1px solid #f0f0f0;
+    font-size: 12.5px;
+}
+.etf-pay-dropdown-item:last-child { border-bottom: none; }
+.etf-pay-dropdown-item:hover { background-color: #f4f7f6; }
+.etf-pay-dropdown-item.selected {
+    background-color: #e8f0fe;
+    color: #1a73e8;
+    font-weight: 600;
+}
+.etf-logo-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 46px;
+    height: 28px;
+    background-color: #ffffff;
+    border: 1px solid #e0e0e0;
+    border-radius: 6px;
+    padding: 2px;
+    flex-shrink: 0;
+}
+.etf-logo { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 2px; }
+.etf-pay-btn {
+    width: 100%;
+    padding: 12px;
+    background-color: #1a73e8;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-size: 14.5px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: background-color 0.25s ease;
+    margin-top: 5px;
+}
+.etf-pay-btn:hover { background-color: #1557b0; }
+.etf-pay-btn:active { transform: scale(0.985); }
+.etf-pay-cancel-btn {
+    width: 100%;
+    padding: 9px;
+    background: #eef3f8;
+    color: #33475b;
+    border: 1px solid #cfdbe8;
+    border-radius: 8px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 7px;
+}
+.etf-pay-cancel-btn:hover { background: #e2eaf2; }
 
-.luse-note.warning {
-    background: #fffaf0;
-    border-left-color: #d69e2e;
-    color: #744210;
+/* ===== FOOTER ===== */
+.etf-footer {
+    padding: 0.75rem 1.8rem;
+    background: #f9fcff;
+    border-top: 1px solid #e3eaf3;
+    font-size: 0.7rem;
+    color: #5e6f88;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-shrink: 0;
+}
+.etf-footer i { color: #1f7a3d; }
+
+/* ===== RESPONSIVE ===== */
+@media (max-width: 900px) {
+    .etf-luse-grid-2 { grid-template-columns: 1fr; }
+    .etf-container { max-width: 100%; max-height: 98vh; }
+    .etf-header { padding: 0.95rem 1.15rem; }
+    .etf-wallet-bar { padding: 0.75rem 1.15rem; }
+    .etf-tabs { padding: 0 1.15rem; }
+    .etf-actions-wrap { padding: 0.65rem 1.15rem 0.75rem; }
+    .etf-content { padding: 1rem 1.15rem 1.4rem; }
+}
+@media (max-width: 640px) {
+    .etf-wallet-stats { gap: 0.75rem; width: 100%; justify-content: space-between; }
+    .etf-tabs {
+        flex-wrap: wrap;
+        padding-bottom: 0.5rem;
+        gap: 0.2rem;
+    }
+    .etf-single-market-dropdown {
+        min-width: 0;
+        width: 100%;
+        max-width: 100%;
+        margin-left: 0;
+        order: 10;
+        flex-basis: 100%;
+        padding: 0 0.15rem 0.25rem;
+    }
+    .etf-single-market-trigger {
+        width: 100%;
+        justify-content: space-between;
+    }
+    .etf-luse-metrics-banner { grid-template-columns: 1fr 1fr; }
+    .etf-trade-stats-grid { grid-template-columns: 1fr 1fr; }
+    .etf-converter-row { flex-direction: column; }
 }

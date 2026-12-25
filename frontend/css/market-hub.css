@@ -351,123 +351,256 @@
    §36.4  SEARCH TOOLBAR + FILTERS
    ================================================================ */
 .market-filters {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--mk-border);
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    padding: clamp(10px, 1.2vw, 12px) clamp(14px, 2vw, 20px);
-    border-bottom: 1px solid var(--color-border, #e6ebe7);
-    background: #fff;
+    gap: 16px;
+    flex-shrink: 0;
+    position: relative;
+}
+
+.market-search-wrapper {
+    display: flex;
+    align-items: center;
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
+    border-radius: 9999px;
+    padding: 6px;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+    gap: 12px;
+    width: 100%;
+    position: relative; /* For dropdown positioning */
+}
+
+/* --- 1. Left Plus Button & Dropdown --- */
+.market-plus-container {
+    position: relative;
     flex-shrink: 0;
 }
 
-.market-filter-search,
-.market-search-box {
-    flex: 1 1 auto;
-    min-width: 0;
+.market-plus-btn {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 0 12px;
-    border: 1px solid #cfd8d2;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid #e5e7eb;
+    background: #ffffff;
+    color: #1e293b;
+    cursor: pointer;
+    transition: background 0.2s, color 0.2s;
+}
+
+.market-plus-btn:hover,
+.market-plus-btn[aria-expanded="true"] {
+    background: #f8fafc;
+    color: #0f172a;
+}
+
+.market-add-menu {
+    position: absolute;
+    top: calc(100% + 12px);
+    left: 0;
+    background: #ffffff;
+    border: 1px solid #e5e7eb;
     border-radius: 12px;
-    background: #f7faf8;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.market-filter-search:focus-within,
-.market-search-box:focus-within {
-    border-color: #1f7a3d;
-    box-shadow: 0 0 0 3px rgba(31, 122, 61, 0.12);
-}
-
-.market-filter-search i,
-.market-search-box i {
-    color: #6b7c71;
-    font-size: 0.85rem;
-    flex-shrink: 0;
-}
-
-.market-filter-search input,
-.market-search-box input {
-    flex: 1;
-    min-width: 0;
-    padding: 9px 0;
-    border: none;
-    background: transparent;
-    outline: none;
-    font-family: inherit;
-    font-size: clamp(0.78rem, 0.85vw, 0.85rem);
-    color: #14281c;
-    min-height: 38px;
-}
-
-.market-search-toolbar {
+    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+    padding: 8px;
+    min-width: 200px;
+    z-index: 100;
     display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    align-items: center;
-    margin-bottom: 16px;
+    flex-direction: column;
+    gap: 4px;
+    animation: mkFadeDown 0.2s ease;
 }
 
-.market-tool-btn {
-    display: inline-flex;
+@keyframes mkFadeDown {
+    from { opacity: 0; transform: translateY(-10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.market-add-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    width: 100%;
+    background: none;
+    border: none;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-weight: 500;
+    color: #1e293b;
+    cursor: pointer;
+    transition: background 0.15s;
+    text-align: left;
+    font-family: inherit;
+}
+
+.market-add-item:hover {
+    background: #f1f5f9;
+}
+
+.market-add-item svg {
+    width: 20px;
+    height: 20px;
+    color: #64748b;
+}
+
+/* --- 2. Middle Dark Input --- */
+.market-input-wrapper {
+    flex: 1;
+    position: relative;
+    display: flex;
+    align-items: center;
+    background: #1e293b;
+    border-radius: 9999px;
+    padding: 0 16px;
+    height: 44px;
+    border: 2px solid transparent;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.market-input-wrapper:focus-within {
+    border-color: #14b8a6;
+    box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.2);
+}
+
+.market-input-wrapper input {
+    flex: 1;
+    width: 100%;
+    background: transparent;
+    border: none;
+    outline: none;
+    color: #f8fafc;
+    font-size: 0.95rem;
+    padding: 0;
+    padding-right: 70px;
+    height: 100%;
+    font-family: inherit;
+}
+
+.market-input-wrapper input::placeholder {
+    color: #94a3b8;
+    font-weight: 400;
+}
+
+.market-inner-icons {
+    position: absolute;
+    right: 14px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
     align-items: center;
     gap: 6px;
-    padding: 9px 14px;
-    border: 1px solid #cfd8d2;
-    background: #fff;
-    border-radius: 12px;
+}
+
+.market-icon-btn {
+    background: none;
+    border: none;
+    color: #94a3b8;
     cursor: pointer;
-    font-family: inherit;
-    font-weight: 600;
-    color: #1f7a3d;
-    position: relative;
-    transition: background 0.2s ease;
-    min-height: 40px;
-    touch-action: manipulation;
-}
-
-.market-tool-btn:hover { background: #eef7f1; }
-.market-tool-btn--cart .market-cart-count {
-    background: #e63946;
-    color: #fff;
-    font-size: 0.65rem;
-    padding: 1px 6px;
-    border-radius: 999px;
-    font-weight: 800;
-}
-
-.market-filter-row {
+    padding: 6px;
     display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: color 0.2s, background 0.2s;
+    border-radius: 50%;
+}
+
+.market-icon-btn:hover {
+    color: #f8fafc;
+    background: rgba(255, 255, 255, 0.1);
+}
+
+.market-icon-btn svg {
+    width: 20px;
+    height: 20px;
+}
+
+/* --- 3. Right Search Button --- */
+.market-search-submit {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     gap: 8px;
-    flex-wrap: wrap;
-}
-
-.market-filter-row .market-select { flex: 1 1 140px; min-width: 0; }
-
-.market-select {
-    padding: 9px 12px;
-    border: 1px solid #cfd8d2;
-    border-radius: 12px;
-    font-family: inherit;
-    font-size: clamp(0.72rem, 0.8vw, 0.8rem);
-    background: #fff;
+    background: #f1f5f9;
+    color: #1e293b;
+    border: none;
+    border-radius: 9999px;
+    padding: 0 24px;
+    height: 44px;
+    font-size: 0.95rem;
+    font-weight: 600;
     cursor: pointer;
-    min-height: 38px;
-    min-width: 0;
-    max-width: 100%;
+    flex-shrink: 0;
+    transition: background 0.2s, color 0.2s;
+    font-family: inherit;
+}
+
+.market-search-submit:hover {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
+.market-search-submit svg {
+    stroke: currentColor;
+}
+
+/* Keep existing Dropdown styles */
+.market-filter-row { 
+    display: flex; 
+    gap: 10px; 
+    flex-wrap: wrap; 
+}
+.market-select {
+    flex: 1 1 160px;
+    padding: 9px 12px;
+    border: 1px solid var(--mk-border);
+    border-radius: var(--mk-radius-sm);
+    background: var(--mk-surface);
+    font-size: .85rem;
+    color: var(--mk-text);
+    font-family: inherit;
+    cursor: pointer;
     outline: none;
-    color: #14281c;
-    transition: border-color 0.2s ease, box-shadow 0.2s ease;
-    text-overflow: ellipsis;
+    min-height: 40px;
+    transition: border-color .15s, box-shadow .15s;
+}
+.market-select:focus-visible {
+    border-color: var(--mk-primary);
+    box-shadow: 0 0 0 3px rgba(31, 122, 61, .12);
 }
 
-.market-select:focus {
-    border-color: #1f7a3d;
-    box-shadow: 0 0 0 3px rgba(31, 122, 61, 0.12);
+/* Mobile Responsiveness */
+@media (max-width: 600px) {
+    .market-search-wrapper {
+        gap: 8px;
+        padding: 4px;
+    }
+    .market-plus-btn {
+        width: 40px;
+        height: 40px;
+    }
+    .market-input-wrapper {
+        height: 40px;
+        padding: 0 12px;
+    }
+    .market-search-submit {
+        padding: 0 16px;
+        height: 40px;
+        font-size: 0.9rem;
+    }
+    .market-search-submit span {
+        display: none; /* Hide text, keep icon on small screens */
+    }
+    .market-add-menu {
+        width: calc(100vw - 40px);
+        left: -5px; /* Adjust for mobile edge */
+    }
 }
-
-.market-select.full { width: 100%; }
 
 /* ================================================================
    §36.5  CONTENT AREA + PANELS
@@ -2397,24 +2530,3 @@ body.market-modal-open {
         min-height: 38px;
     }
 }
-
-/* ---------- Product photo picker + card image ---------- */
-.mk-image-upload {
-    border: 2px dashed #c9d3ce; border-radius: 10px; padding: 14px;
-    cursor: pointer; background: #fafcfb; transition: border-color .15s, background .15s;
-}
-.mk-image-upload:hover, .mk-image-upload:focus-visible, .mk-image-upload.is-dragover {
-    border-color: #1f7a3d; background: #f0f7f2; outline: none;
-}
-.mk-image-upload-placeholder { display: grid; justify-items: center; gap: 4px; text-align: center; color: #5d6b64; }
-.mk-image-upload-placeholder i { font-size: 24px; color: #1f7a3d; }
-.mk-image-preview-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; margin-top: 10px; }
-.mk-image-thumb { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: #eee; }
-.mk-image-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.mk-image-remove {
-    position: absolute; top: 4px; right: 4px; width: 24px; height: 24px; border-radius: 50%;
-    border: 0; background: rgba(0, 0, 0, .65); color: #fff; font-size: 16px; line-height: 1; cursor: pointer;
-}
-.mk-image-url-fallback { margin-top: 8px; font-size: 13px; }
-.mk-image-url-fallback input { width: 100%; margin-top: 6px; }
-.market-product-img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; margin-bottom: 8px; display: block; }

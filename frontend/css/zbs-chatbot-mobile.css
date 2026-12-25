@@ -1,0 +1,249 @@
+/* ============================================================================
+   ZBS AI CHATBOT — Mobile/Tablet Enhancements
+   ============================================================================ */
+
+/* Full-screen sheet on ≤ 900px */
+#aiChatModal.chat-mobile {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border-radius: 0;
+  z-index: 99995;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  transform: translateY(100%);
+  transition: transform .28s cubic-bezier(.22, .61, .36, 1);
+}
+
+#aiChatModal.chat-mobile.is-open {
+  transform: translateY(0);
+}
+
+#aiChatModal.chat-mobile[hidden] { display: none; }
+
+/* Header as grab handle */
+#aiChatModal.chat-mobile .chat-header {
+  padding: 14px 16px calc(14px + env(safe-area-inset-top));
+  padding-top: max(14px, env(safe-area-inset-top));
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  flex-shrink: 0;
+  border-bottom: 1px solid #eef2ef;
+}
+
+#aiChatModal.chat-mobile .chat-header::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 44px;
+  height: 5px;
+  border-radius: 99px;
+  background: #d8e0db;
+}
+
+#aiChatModal.chat-mobile .chat-header {
+  position: relative;
+}
+
+/* Messages area fills screen */
+#aiChatModal.chat-mobile .chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* Larger bubble text for touch */
+#aiChatModal.chat-mobile .chat-messages .message,
+#aiChatModal.chat-mobile .chat-messages .msg {
+  font-size: .95rem;
+  line-height: 1.55;
+  max-width: 88%;
+}
+
+/* Suggestions — horizontal scroll rail */
+#aiChatModal.chat-mobile .ai-suggestions {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 10px 16px;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  flex-shrink: 0;
+  border-top: 1px solid #eef2ef;
+}
+#aiChatModal.chat-mobile .ai-suggestions::-webkit-scrollbar { display: none; }
+
+#aiChatModal.chat-mobile .ai-suggestions .suggestion {
+  flex: 0 0 auto;
+  padding: 10px 16px;
+  border-radius: 99px;
+  border: 1.5px solid #d8e0db;
+  background: #f6f8f7;
+  font-size: .88rem;
+  font-weight: 600;
+  white-space: nowrap;
+  min-height: 44px;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+
+#aiChatModal.chat-mobile .ai-suggestions .suggestion:active {
+  background: #e8f5ec;
+  border-color: #1f7a3d;
+}
+
+/* Input bar */
+#aiChatModal.chat-mobile .chat-input {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+  border-top: 1px solid #eef2ef;
+  background: #fff;
+  flex-shrink: 0;
+}
+
+#aiChatModal.chat-mobile .chat-input input {
+  flex: 1;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: 24px;
+  border: 1.5px solid #d8e0db;
+  font-size: 1rem; /* prevents iOS zoom */
+  background: #f6f8f7;
+  outline: none;
+  transition: border-color .15s, box-shadow .15s;
+}
+
+#aiChatModal.chat-mobile .chat-input input:focus {
+  border-color: #1f7a3d;
+  box-shadow: 0 0 0 3px rgba(31, 122, 61, .12);
+  background: #fff;
+}
+
+#aiChatModal.chat-mobile .chat-input .send-btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: none;
+  background: linear-gradient(135deg, #1f7a3d, #145a2b);
+  color: #fff;
+  font-size: 1.1rem;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  -webkit-tap-highlight-color: transparent;
+  box-shadow: 0 4px 12px rgba(31, 122, 61, .3);
+  transition: transform .1s;
+}
+
+#aiChatModal.chat-mobile .chat-input .send-btn:active {
+  transform: scale(.92);
+}
+
+/* Dragging state */
+#aiChatModal.chat-mobile.chat-dragging {
+  transition: none;
+}
+
+/* Body lock while chat open */
+body.chat-lock {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* FAB — smaller on mobile, safe-area aware */
+@media (max-width: 900px) {
+  .ai-chatbot-container {
+    right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    transition: opacity .2s, transform .2s;
+  }
+  .ai-chatbot-btn {
+    width: 58px;
+    height: 58px;
+    box-shadow: 0 8px 24px rgba(31, 122, 61, .35);
+  }
+  .ai-chatbot-btn .drag-handle,
+  .ai-drag-label {
+    display: none; /* no drag-to-move on touch — FAB is pinned */
+  }
+  .ai-chatbot-btn .ai-badge {
+    font-size: .6rem;
+    padding: 2px 6px;
+  }
+}
+
+/* Tablet landscape: centered card instead of full-screen */
+@media (min-width: 600px) and (max-width: 900px) {
+  #aiChatModal.chat-mobile {
+    inset: auto;
+    top: 50%;
+    left: 50%;
+    width: min(560px, calc(100vw - 48px));
+    height: min(760px, calc(100dvh - 64px));
+    border-radius: 20px;
+    transform: translate(-50%, -50%) scale(.94);
+    opacity: 0;
+    transition: transform .24s cubic-bezier(.22, .61, .36, 1), opacity .2s;
+  }
+  #aiChatModal.chat-mobile.is-open {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+  }
+}
+
+/* Dark mode */
+@media (prefers-color-scheme: dark) {
+  #aiChatModal.chat-mobile {
+    background: #0f1a13;
+    color: #e8f0ea;
+  }
+  #aiChatModal.chat-mobile .chat-header,
+  #aiChatModal.chat-mobile .chat-input {
+    background: #0f1a13;
+    border-color: #1e2c24;
+  }
+  #aiChatModal.chat-mobile .chat-header::before { background: #2c3d32; }
+  #aiChatModal.chat-mobile .chat-input input {
+    background: #16231b;
+    border-color: #24352b;
+    color: #e8f0ea;
+  }
+  #aiChatModal.chat-mobile .ai-suggestions .suggestion {
+    background: #16231b;
+    border-color: #24352b;
+    color: #e8f0ea;
+  }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  #aiChatModal.chat-mobile,
+  #aiChatModal.chat-mobile .chat-input .send-btn,
+  .ai-chatbot-btn {
+    transition: none;
+  }
+}
+
+/* Landscape phones: compact */
+@media (max-width: 900px) and (orientation: landscape) and (max-height: 500px) {
+  #aiChatModal.chat-mobile .chat-header {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  #aiChatModal.chat-mobile .ai-suggestions {
+    display: none; /* save vertical space */
+  }
+}

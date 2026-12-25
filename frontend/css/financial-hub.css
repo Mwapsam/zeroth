@@ -1815,3 +1815,170 @@
         max-width: none;
     }
 }
+/* ============================================================
+   FIX: Loan Calculator inputs forced dark background
+   ============================================================ */
+.loan-calculator .loan-input,
+.loan-calculator input[type="number"],
+.loan-calculator input[type="text"],
+#loanAmount,
+#loanTerm,
+#loanInterest,
+#loanType {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 12px !important;
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06) !important;
+}
+
+/* Placeholder + focus states */
+.loan-calculator .loan-input::placeholder,
+#loanAmount::placeholder,
+#loanTerm::placeholder {
+    color: #94a3b8 !important;
+    opacity: 1 !important;
+}
+
+.loan-calculator .loan-input:focus,
+#loanAmount:focus,
+#loanTerm:focus {
+    outline: none !important;
+    border-color: #1f7a3d !important;
+    box-shadow: 0 0 0 3px rgba(31, 122, 61, 0.18) !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+}
+
+/* Keep the select (Loan type) light too */
+.loan-calculator select,
+#loanType {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: 1px solid #cbd5e1 !important;
+}
+/* ===== Financial Hub Payment Button (replaces Currency button) ===== */
+.fh-payment-control { display: inline-flex; align-items: center; }
+
+.fh-payment-btn {
+  display: inline-flex; align-items: center; gap: 10px;
+  padding: 8px 14px;
+  background: #fff;
+  border: 2px solid #e0e0e0;
+  border-radius: 10px;
+  cursor: pointer;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  transition: border-color .25s ease, box-shadow .25s ease, transform .15s ease;
+}
+.fh-payment-btn:hover { border-color: #1a73e8; box-shadow: 0 3px 10px rgba(26,115,232,.15); }
+.fh-payment-btn:active { transform: scale(.98); }
+.fh-payment-btn:focus-visible { outline: 3px solid rgba(26,115,232,.35); outline-offset: 2px; }
+
+.fh-payment-btn-icon {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 32px; height: 32px; border-radius: 8px;
+  background: #e8f0fe; color: #1a73e8; flex-shrink: 0;
+}
+.fh-payment-btn-icon svg { width: 18px; height: 18px; }
+
+.fh-payment-btn-label { display: flex; flex-direction: column; line-height: 1.15; text-align: left; }
+.fh-payment-btn-title { font-size: 13px; font-weight: 700; color: #1a3b5d; }
+.fh-payment-btn-sub { font-size: 11px; color: #7a8794; }
+.fh-payment-btn-chevron { color: #333; font-size: 12px; }
+
+/* ===== Modal ===== */
+.fh-payment-modal[hidden] { display: none; }
+.fh-payment-modal { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; }
+.fh-payment-backdrop { position: absolute; inset: 0; background: rgba(8, 20, 35, .55); backdrop-filter: blur(2px); }
+
+.fh-payment-sheet {
+  position: relative; z-index: 1;
+  width: min(460px, 94vw);
+  max-height: 92vh; overflow-y: auto;
+  background: #fff; border-radius: 14px;
+  box-shadow: 0 20px 60px rgba(0,0,0,.35);
+  padding: 22px;
+  animation: fhPayIn .22s ease;
+}
+@keyframes fhPayIn { from { opacity: 0; transform: translateY(12px) scale(.98);} to { opacity:1; transform: none; } }
+
+.fh-payment-sheet-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 16px; }
+.fh-payment-sheet-head h3 { color: #333; font-size: 18px; margin-bottom: 2px; }
+.fh-payment-sheet-sub { color: #777; font-size: 13px; }
+.fh-payment-close {
+  background: #f1f4f8; border: none; width: 32px; height: 32px; border-radius: 8px;
+  font-size: 20px; line-height: 1; cursor: pointer; color: #444;
+}
+.fh-payment-close:hover { background: #e3e9f0; }
+
+/* ===== Scoped form styles (same look as your first file, prefixed) ===== */
+.fh-payment-body .form-group { margin-bottom: 18px; position: relative; }
+.fh-payment-body .form-group label { display: block; margin-bottom: 8px; font-weight: 600; color: #444; font-size: 14px; }
+.fh-payment-body .input-field {
+  width: 100%; padding: 12px 15px; background: #fff; border: 2px solid #e0e0e0;
+  border-radius: 8px; font-size: 16px; color: #333; outline: none; transition: border-color .3s ease;
+}
+.fh-payment-body .input-field:focus { border-color: #1a73e8; box-shadow: 0 0 0 3px rgba(26,115,232,.15); }
+
+.fh-payment-body .transaction-types { display: flex; gap: 10px; margin-bottom: 15px; background: #f0f0f0; padding: 5px; border-radius: 8px; }
+.fh-payment-body .type-btn {
+  flex: 1; padding: 10px; border: none; background: transparent; border-radius: 6px;
+  font-weight: 600; font-size: 14px; cursor: pointer; color: #666; transition: all .3s ease;
+}
+.fh-payment-body .type-btn:hover { color: #333; }
+.fh-payment-body .type-btn.active { background: #fff; color: #1a73e8; box-shadow: 0 2px 5px rgba(0,0,0,.1); }
+
+.fh-payment-body .converter-box {
+  background: #f8f9fa; padding: 15px; border-radius: 8px; border: 1px solid #e0e0e0; margin-bottom: 20px;
+}
+.fh-payment-body .converter-row { display: flex; gap: 10px; margin-bottom: 10px; }
+.fh-payment-body .converter-col { flex: 1; }
+.fh-payment-body .converted-result { text-align: center; font-size: 18px; font-weight: bold; color: #1a73e8; margin-top: 10px; min-height: 24px; }
+.fh-payment-body .conversion-rate { text-align: center; font-size: 12px; color: #777; margin-top: 5px; }
+
+.fh-payment-body .custom-dropdown { position: relative; width: 100%; }
+.fh-payment-body .dropdown-trigger {
+  display: flex; align-items: center; justify-content: space-between; width: 100%;
+  padding: 12px 15px; background: #fff; border: 2px solid #e0e0e0; border-radius: 8px;
+  cursor: pointer; transition: border-color .3s ease; user-select: none;
+}
+.fh-payment-body .dropdown-trigger:hover { border-color: #b3b3b3; }
+.fh-payment-body .dropdown-trigger.active { border-color: #1a73e8; box-shadow: 0 0 0 3px rgba(26,115,232,.15); }
+.fh-payment-body .selected-content { display: flex; align-items: center; gap: 12px; color: #333; font-weight: 600; font-size: 14px; }
+.fh-payment-body .arrow { border: solid #333; border-width: 0 2px 2px 0; display: inline-block; padding: 4px; transform: rotate(45deg); transition: transform .3s ease; margin-right: 5px; }
+.fh-payment-body .dropdown-trigger.active .arrow { transform: rotate(-135deg); }
+
+.fh-payment-body .dropdown-options {
+  position: absolute; top: calc(100% + 5px); left: 0; width: 100%; background: #fff;
+  border: 1px solid #e0e0e0; border-radius: 8px; box-shadow: 0 4px 12px rgba(0,0,0,.1);
+  z-index: 100; opacity: 0; visibility: hidden; transform: translateY(-10px);
+  transition: all .2s ease; max-height: 250px; overflow-y: auto;
+}
+.fh-payment-body .dropdown-options.show { opacity: 1; visibility: visible; transform: translateY(0); }
+.fh-payment-body .dropdown-item {
+  display: flex; align-items: center; gap: 12px; padding: 12px 15px; cursor: pointer;
+  transition: background-color .2s ease; border-bottom: 1px solid #f0f0f0; font-size: 14px;
+}
+.fh-payment-body .dropdown-item:last-child { border-bottom: none; }
+.fh-payment-body .dropdown-item:hover { background: #f4f7f6; }
+.fh-payment-body .dropdown-item.selected { background: #e8f0fe; color: #1a73e8; font-weight: 600; }
+
+.fh-payment-body .logo-container {
+  display: flex; align-items: center; justify-content: center;
+  width: 55px; height: 35px; background: #fff; border: 1px solid #e0e0e0;
+  border-radius: 6px; padding: 3px; box-shadow: 0 1px 3px rgba(0,0,0,.05);
+  transition: all .2s ease; flex-shrink: 0;
+}
+.fh-payment-body .logo { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 2px; }
+.fh-payment-body .dropdown-item:hover .logo-container { border-color: #1a73e8; transform: translateY(-1px); box-shadow: 0 3px 6px rgba(26,115,232,.15); }
+.fh-payment-body .dropdown-item.selected .logo-container { border-color: #1a73e8; box-shadow: 0 0 0 2px rgba(26,115,232,.2); background: #fff; }
+.fh-payment-body .selected-content .logo-container { width: 45px; height: 28px; padding: 2px; }
+.fh-payment-body .placeholder-text { color: #999; font-weight: normal; }
+
+.fh-payment-body .pay-btn {
+  width: 100%; padding: 14px; background: #1a73e8; color: #fff; border: none;
+  border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer;
+  transition: background-color .3s ease; margin-top: 10px;
+}
+.fh-payment-body .pay-btn:hover { background: #1557b0; }
+.fh-payment-body .pay-btn:active { transform: scale(.98); }

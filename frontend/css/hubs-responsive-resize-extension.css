@@ -1,1698 +1,2341 @@
 /* ==========================================================================
-   ZEROTH BUSINESS SOLUTIONS — HUBS RESPONSIVE EXTENSION
-   File: css/hubs-responsive-extension.css
-   Load: <link rel="stylesheet" href="css/hubs-responsive-extension.css" />
-         (must be the LAST stylesheet in <head>)
-   --------------------------------------------------------------------------
-   Purpose
-     Every hub / modal (Education, Entertainment, Advert, Market, Rental,
-     Financial, ETF, Bet, Agriculture, Construction, Social, ProHire,
-     Payment, Wallet, AI chat, Search, Login, Partner modals, TV Add,
-     Advert Detail) stretches to fit the available screen on tablet and
-     phone — no more fixed pixel widths, clipped content, or content that
-     only fits a 1400px desktop monitor.
-
-   Strategy
-     • Use clamp() for fluid font-sizes and padding.
-     • Use min(), max() and 100vw/100dvh for viewport-bounded sizing.
-     • Use dvh (dynamic viewport height) so the mobile browser toolbar
-       doesn't crop the bottom of a modal.
-     • Fall back gracefully on browsers without dvh via @supports.
-     • Keep safe-area insets for notched phones.
-     • Never fight the desktop layout — only kick in at ≤1024px.
-   ========================================================================== */
-
-/* --------------------------------------------------------------------------
-   0. Global helpers + tokens
-   -------------------------------------------------------------------------- */
-:root {
-  --hub-vw: 100vw;
-  --hub-vh: 100dvh;                    /* dynamic vh — safe on mobile */
-  --hub-safe-top: env(safe-area-inset-top, 0px);
-  --hub-safe-bottom: env(safe-area-inset-bottom, 0px);
-  --hub-safe-left: env(safe-area-inset-left, 0px);
-  --hub-safe-right: env(safe-area-inset-right, 0px);
-  --hub-radius: clamp(12px, 2vw, 20px);
-  --hub-gap: clamp(8px, 1.5vw, 16px);
-  --hub-pad: clamp(12px, 2.4vw, 22px);
-  --hub-font-sm: clamp(11px, 1.2vw, 13px);
-  --hub-font-md: clamp(13px, 1.5vw, 15px);
-  --hub-font-lg: clamp(16px, 2vw, 20px);
-  --hub-font-xl: clamp(18px, 2.6vw, 26px);
-  --hub-modal-max-w: min(96vw, 1100px);
-  --hub-modal-max-h: calc(var(--hub-vh) - 2 * var(--hub-gap));
-}
-
-/* Fallback for browsers without dvh support */
-@supports not (height: 100dvh) {
-  :root {
-    --hub-vh: 100vh;
-  }
-}
-
-/* Prevent horizontal scroll from any overflowing hub child */
-body:has(.hub-open) {
-  overflow: hidden;
-}
-
-/* --------------------------------------------------------------------------
-   1. Shared modal / overlay shell — applies to every hub
-   --------------------------------------------------------------------------
-   Targets the outer fixed overlays AND the inner dialog containers so all
-   hubs behave identically without touching their specific class names.
-   -------------------------------------------------------------------------- */
-
-/* Outer overlay — full viewport, centered, scrollable, safe-area aware */
-[class*="modal"],
-.search-overlay,
-.partner-modal-overlay,
-.advert-detail-modal,
-.ai-chatbot-modal,
-.entertainment-modal,
-.education-modal,
-.advert-hub-modal,
-.ent-addtv-modal,
-.login-modal {
-  box-sizing: border-box;
-}
-
-/* When hidden attribute is present, never override the browser default */
-[hidden] {
-  display: none !important;
-}
-
-/* Inner dialog container — fluid width, viewport-bounded height */
-.login-modal .modal-content,
-.search-overlay .search-container,
-.ai-chatbot-modal,
-.entertainment-modal .ent-container,
-.education-modal .edu-container,
-.advert-hub-modal .advert-hub-container,
-.ent-addtv-modal .ent-addtv-container,
-.partner-modal,
-.advert-detail-modal .advert-detail-container,
-.partner-modal-overlay .partner-modal {
-  width: var(--hub-modal-max-w);
-  max-width: var(--hub-modal-max-w);
-  max-height: var(--hub-modal-max-h);
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
-  border-radius: var(--hub-radius);
-}
-
-/* The outer fixed positioning layer — full-bleed, centered */
-.login-modal,
-.search-overlay,
-.ai-chatbot-modal,
-.entertainment-modal,
-.education-modal,
-.advert-hub-modal,
-.ent-addtv-modal,
-.partner-modal-overlay,
-.advert-detail-modal {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding:
-    calc(var(--hub-gap) + var(--hub-safe-top))
-    calc(var(--hub-gap) + var(--hub-safe-right))
-    calc(var(--hub-gap) + var(--hub-safe-bottom))
-    calc(var(--hub-gap) + var(--hub-safe-left));
-  z-index: 9999;
-}
-
-/* The chat bubble stays free-floating — exclude it */
-.ai-chatbot-container {
-  position: fixed;
-  z-index: 10000;
-}
-
-/* --------------------------------------------------------------------------
-   2. Fluid typography + spacing inside hubs
-   -------------------------------------------------------------------------- */
-.ent-container,
-.edu-container,
-.advert-hub-container,
-.ent-addtv-container,
-.partner-modal,
-.advert-detail-container,
-.search-container,
-.ai-chatbot-modal,
-.login-modal .modal-content {
-  font-size: var(--hub-font-md);
-  line-height: 1.45;
-}
-
-.ent-header-title,
-.edu-header-title,
-.advert-hub-header-title,
-.ent-addtv-title,
-.partner-modal-title,
-.advert-detail-title,
-.search-header h3 {
-  font-size: var(--hub-font-lg);
-  flex-wrap: wrap;
-  min-width: 0;
-}
-
-.partner-modal-title,
-.advert-detail-title {
-  font-size: var(--hub-font-xl);
-}
-
-/* Inputs and buttons — never smaller than 16px to stop iOS zoom-on-focus */
-.ent-container input,
-.ent-container select,
-.ent-container textarea,
-.edu-container input,
-.edu-container select,
-.edu-container textarea,
-.advert-hub-container input,
-.advert-hub-container select,
-.advert-hub-container textarea,
-.ent-addtv-container input,
-.ent-addtv-container select,
-.partner-modal input,
-.partner-modal select,
-.partner-modal textarea,
-.search-container input,
-.ai-chatbot-modal input,
-.login-modal input,
-.login-modal select {
-  font-size: max(16px, var(--hub-font-md));
-  min-height: 44px;
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 100%;
-}
-
-/* Tabs — wrap, don't clip */
-.ent-tabs,
-.edu-tabs,
-.advert-hub-tabs,
-.partner-modal-actions,
-.ent-actions,
-.edu-actions,
-.advert-hub-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--hub-gap);
-  align-items: center;
-}
-
-.ent-tab,
-.edu-tab,
-.advert-hub-tab {
-  flex: 1 1 auto;
-  min-width: max-content;
-  white-space: nowrap;
-  font-size: var(--hub-font-sm);
-  padding: clamp(8px, 1.6vw, 12px) clamp(10px, 2vw, 16px);
-  min-height: 44px;
-}
-
-/* --------------------------------------------------------------------------
-   3. Grids inside hubs — fluid auto-fit columns
-   -------------------------------------------------------------------------- */
-.ent-grid,
-.edu-grid,
-.advert-hub-grid,
-.ent-sports-grid,
-.ent-tv-grid,
-.advert-hub-pricing-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
-  gap: var(--hub-gap);
-  width: 100%;
-}
-
-.advert-hub-pricing-grid {
-  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
-}
-
-/* --------------------------------------------------------------------------
-   4. Search / toolbar rows — stack on phones
-   -------------------------------------------------------------------------- */
-.ent-search-box,
-.edu-search-box,
-.advert-hub-search-box,
-.ent-sports-search,
-.ent-tv-search,
-.search-input-wrapper,
-.ent-actions,
-.edu-actions,
-.advert-hub-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--hub-gap);
-  width: 100%;
-}
-
-.ent-search-box input,
-.edu-search-box input,
-.advert-hub-search-box input,
-.ent-sports-search input,
-.ent-tv-search input,
-.search-input-wrapper input {
-  flex: 1 1 200px;
-  min-width: 0;
-}
-
-/* --------------------------------------------------------------------------
-   5. Two-column form rows — collapse to one column on narrow screens
-   -------------------------------------------------------------------------- */
-.partner-form-row,
-.form-row,
-.edu-upload-row--two,
-.bp-form .partner-form-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--hub-gap);
-}
-
-.partner-form-row > .pfield,
-.form-row > .form-group,
-.edu-upload-row--two > * {
-  flex: 1 1 min(240px, 100%);
-  min-width: 0;
-}
-
-/* --------------------------------------------------------------------------
-   6. AI chat modal — fill available space on mobile
-   -------------------------------------------------------------------------- */
-.ai-chatbot-modal {
-  display: flex;
-  flex-direction: column;
-  width: min(96vw, 460px);
-  height: min(80dvh, 700px);
-  max-height: calc(var(--hub-vh) - 2 * var(--hub-gap));
-}
-
-.ai-chatbot-modal .chat-messages {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.ai-suggestions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  max-height: 30%;
-  overflow-y: auto;
-}
-
-.ai-suggestions .suggestion {
-  font-size: var(--hub-font-sm);
-  padding: 6px 10px;
-  min-height: 36px;
-}
-
-/* --------------------------------------------------------------------------
-   7. Partner star / modal on tablet and phone
-   -------------------------------------------------------------------------- */
-@media (max-width: 1024px) {
-  /* Hide the radial star; mobile grid takes over (mobile-partners.js) */
-  .partners-star-container,
-  #partnerSlotsContainer {
-    display: none !important;
-  }
-
-  .partners-grid-mobile {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(96px, 22vw), 1fr));
-    gap: var(--hub-gap);
-    width: 100%;
-    padding: var(--hub-pad);
-    box-sizing: border-box;
-  }
-
-  .partners-grid-mobile .partner-slot-mobile {
-    aspect-ratio: 1 / 1;
-    min-height: 44px;
-    cursor: pointer;
-  }
-
-  .partners-grid-mobile .partner-logo-img {
-    max-width: 100%;
-    height: auto;
-    object-fit: contain;
-  }
-}
-
-/* Above 1024px the desktop radial takes over again */
-@media (min-width: 1025px) {
-  .partners-grid-mobile {
-    display: none;
-  }
-}
-
-/* --------------------------------------------------------------------------
-   8. Tablet tuning (≤1024px)
-   -------------------------------------------------------------------------- */
-@media (max-width: 1024px) {
-  :root {
-    --hub-modal-max-w: min(94vw, 900px);
-  }
-
-  .ent-container,
-  .edu-container,
-  .advert-hub-container,
-  .ent-addtv-container,
-  .partner-modal,
-  .advert-detail-container {
-    padding: var(--hub-pad);
-  }
-
-  .ent-grid,
-  .edu-grid,
-  .advert-hub-grid {
-    grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
-  }
-
-  .advert-detail-container {
-    flex-direction: column;
-  }
-}
-
-/* --------------------------------------------------------------------------
-   9. Phone tuning (≤640px)
-   -------------------------------------------------------------------------- */
-@media (max-width: 640px) {
-  :root {
-    --hub-modal-max-w: 100vw;
-    --hub-modal-max-h: 100dvh;
-    --hub-radius: 0;                  /* full-screen sheet feel */
-    --hub-pad: 14px;
-    --hub-gap: 10px;
-  }
-
-  /* Outer overlay stretches edge-to-edge, no gap padding */
-  .login-modal,
-  .search-overlay,
-  .ai-chatbot-modal,
-  .entertainment-modal,
-  .education-modal,
-  .advert-hub-modal,
-  .ent-addtv-modal,
-  .partner-modal-overlay,
-  .advert-detail-modal {
-    padding: 0;
-    align-items: stretch;
-  }
-
-  /* Inner container becomes a full-screen sheet */
-  .login-modal .modal-content,
-  .search-overlay .search-container,
-  .ai-chatbot-modal,
-  .entertainment-modal .ent-container,
-  .education-modal .edu-container,
-  .advert-hub-modal .advert-hub-container,
-  .ent-addtv-modal .ent-addtv-container,
-  .partner-modal,
-  .advert-detail-modal .advert-detail-container {
-    width: 100vw;
-    max-width: 100vw;
-    height: 100dvh;
-    max-height: 100dvh;
-    border-radius: 0;
-    padding-top: calc(var(--hub-pad) + var(--hub-safe-top));
-    padding-bottom: calc(var(--hub-pad) + var(--hub-safe-bottom));
-    padding-left: calc(var(--hub-pad) + var(--hub-safe-left));
-    padding-right: calc(var(--hub-pad) + var(--hub-safe-right));
-  }
-
-  /* AI chat bubble stays as a bubble even on phone */
-  .ai-chatbot-modal {
-    height: 100dvh;
-    max-height: 100dvh;
-  }
-
-  /* Headers become sticky so the close button is always reachable */
-  .ent-header,
-  .edu-header,
-  .advert-hub-header,
-  .ent-addtv-header,
-  .partner-modal-header,
-  .search-header,
-  .chat-header {
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    background: inherit;
-    padding-top: 4px;
-    padding-bottom: 4px;
-  }
-
-  /* Footer / action rows stack vertically and stay reachable */
-  .ent-footer,
-  .advert-hub-footer,
-  .partner-modal-actions,
-  .partner-form-actions,
-  .advert-hub-form-actions,
-  .ent-addtv-actions {
-    position: sticky;
-    bottom: 0;
-    background: inherit;
-    padding-top: 8px;
-    padding-bottom: 8px;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .ent-footer > *,
-  .advert-hub-footer > *,
-  .partner-modal-actions > *,
-  .partner-form-actions > *,
-  .advert-hub-form-actions > *,
-  .ent-addtv-actions > * {
-    width: 100%;
-  }
-
-  /* Tabs scroll horizontally instead of wrapping tall */
-  .ent-tabs,
-  .edu-tabs,
-  .advert-hub-tabs {
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: thin;
-    -webkit-overflow-scrolling: touch;
-    padding-bottom: 4px;
-  }
-
-  .ent-tab,
-  .edu-tab,
-  .advert-hub-tab {
-    flex: 0 0 auto;
-    min-width: max-content;
-  }
-
-  /* Grids become single-column on very narrow phones */
-  .ent-grid,
-  .edu-grid,
-  .advert-hub-grid,
-  .ent-sports-grid,
-  .ent-tv-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .advert-hub-pricing-grid {
-    grid-template-columns: 1fr;
-  }
-
-  /* Stats / meta rows stack */
-  .advert-hub-stats-row {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-/* --------------------------------------------------------------------------
-   10. Very small phones (≤380px)
-   -------------------------------------------------------------------------- */
-@media (max-width: 380px) {
-  :root {
-    --hub-pad: 10px;
-    --hub-gap: 8px;
-    --hub-font-sm: 11px;
-    --hub-font-md: 13px;
-  }
-
-  .advert-hub-stats-row {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* --------------------------------------------------------------------------
-   11. Landscape phones — cap height, allow inner scroll
-   -------------------------------------------------------------------------- */
-@media (max-height: 480px) and (orientation: landscape) {
-  :root {
-    --hub-modal-max-h: calc(100vh - 2 * var(--hub-gap));
-  }
-
-  .login-modal,
-  .search-overlay,
-  .entertainment-modal,
-  .education-modal,
-  .advert-hub-modal,
-  .ent-addtv-modal,
-  .partner-modal-overlay,
-  .advert-detail-modal {
-    align-items: flex-start;
-    padding-top: var(--hub-gap);
-    padding-bottom: var(--hub-gap);
-  }
-
-  .ent-header,
-  .edu-header,
-  .advert-hub-header,
-  .ent-addtv-header,
-  .partner-modal-header,
-  .search-header,
-  .chat-header {
-    position: static;              /* no sticky in landscape — saves space */
-  }
-}
-
-/* --------------------------------------------------------------------------
-   12. Reduced-motion safety
-   -------------------------------------------------------------------------- */
-@media (prefers-reduced-motion: reduce) {
-  .ent-container,
-  .edu-container,
-  .advert-hub-container,
-  .ent-addtv-container,
-  .partner-modal,
-  .advert-detail-container,
-  .search-container,
-  .ai-chatbot-modal,
-  .login-modal .modal-content {
-    transition: none !important;
-    animation: none !important;
-  }
-}
-/* ==========================================================================
-   ZEROTH BUSINESS SOLUTIONS — HUBS RESPONSIVE EXTENSION
-   File: css/hubs-responsive-extension.css
-   Scope: All hub modals + shared modal chrome on tablet & mobile.
-   Load order: LAST (already positioned in <head>).
-   --------------------------------------------------------------------------
-   BREAKPOINTS
-     Tablet  : max-width: 1024px
-     Mobile  : max-width: 640px
-     Small   : max-width: 380px
+   ZEROTH BUSINESS SOLUTIONS — TABLET & MOBILE RESPONSIVE EXTENSION
+   Targets: 320px, 360px, 375px, 390px, 414px, 428px, 480px, 600px,
+            768px (tablet portrait), 820px, 1024px (tablet landscape)
+   Strategy: mobile-first overrides, fluid grids, safe-area insets,
+             overflow control, touch targets >= 44px, no horizontal scroll.
    ========================================================================== */
 
 /* ==========================================================================
-   0. SHARED MODAL / HUB FOUNDATION
-   Every hub modal (entertainment, education, advert, etc.) shares a
-   fullscreen-ish overlay + inner container. Normalise both breakpoints.
+   0. GLOBAL RESET / SAFETY NETS
    ========================================================================== */
-
 @media (max-width: 1024px) {
-
-  /* ---- 0.1 Overlay layer: kill inner scrolling, let panel scroll ---- */
-  .entertainment-modal,
-  .education-modal,
-  .advert-hub-modal,
-  .ai-chatbot-modal,
-  .search-overlay,
-  .partner-modal-overlay,
-  .login-modal,
-  .advert-detail-modal {
-    padding: 12px;
-    align-items: stretch;
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    scroll-behavior: smooth;
   }
 
-  /* ---- 0.2 Containers: full width, flex column, capped height ---- */
-  .ent-container,
-  .edu-container,
-  .advert-hub-container,
-  .partner-modal,
-  .advert-detail-container,
-  .search-container {
+  html,
+  body {
     width: 100%;
     max-width: 100%;
-    max-height: calc(100dvh - 24px);
-    height: auto;
-    margin: 0;
-    border-radius: 16px;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;          /* panel body scrolls, not the shell */
-  }
-
-  /* ---- 0.3 Internal scroll region ---- */
-  .ent-content,
-  .edu-content,
-  .advert-hub-content,
-  .partner-modal-body,
-  .advert-detail-body {
-    flex: 1 1 auto;
-    min-height: 0;             /* critical for flex scroll */
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
-  }
-
-  /* ---- 0.4 Sticky headers inside hub panels ---- */
-  .ent-header,
-  .edu-header,
-  .advert-hub-header,
-  .partner-modal-header {
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    flex: 0 0 auto;
-  }
-
-  /* ---- 0.5 Sticky footers inside hub panels ---- */
-  .ent-footer,
-  .advert-hub-footer,
-  .partner-modal-actions,
-  .ent-addtv-actions,
-  .partner-form-actions {
-    position: sticky;
-    bottom: 0;
-    z-index: 5;
-    flex: 0 0 auto;
-  }
-
-  /* ---- 0.6 Touch targets: enforce 44px minimum where possible ---- */
-  .ent-tab,
-  .edu-tab,
-  .advert-hub-tab,
-  .ent-upload-btn,
-  .edu-tool-btn,
-  .edu-tutor-btn,
-  .advert-hub-price-btn,
-  .partner-apply-btn,
-  .partner-details-btn,
-  .auth-btn,
-  .search-submit-btn,
-  .ent-tv-add-btn {
-    min-height: 44px;
-    min-width: 44px;
-  }
-
-  /* ---- 0.7 Tabs: allow horizontal swipe instead of wrapping ---- */
-  .ent-tabs,
-  .edu-tabs,
-  .advert-hub-tabs {
-    display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-    scroll-snap-type: x proximity;
-  }
-  .ent-tabs::-webkit-scrollbar,
-  .edu-tabs::-webkit-scrollbar,
-  .advert-hub-tabs::-webkit-scrollbar { display: none; }
-
-  .ent-tab,
-  .edu-tab,
-  .advert-hub-tab {
-    flex: 0 0 auto;
-    scroll-snap-align: start;
-    white-space: nowrap;
-  }
-
-  /* ---- 0.8 Toolbars: stack toolbars that sit beside search boxes ---- */
-  .ent-actions,
-  .edu-actions,
-  .advert-hub-actions,
-  .ent-sports-toolbar,
-  .ent-tv-toolbar,
-  .edu-library-filter {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: stretch;
-  }
-
-  .ent-search-box,
-  .edu-search-box,
-  .advert-hub-search-box {
-    flex: 1 1 100%;           /* search drops to its own full row */
-    order: -1;
-  }
-
-  /* ---- 0.9 Search inputs: full width, comfortable height ---- */
-  .ent-search-box input,
-  .edu-search-box input,
-  .advert-hub-search-box input,
-  .ent-sports-search input,
-  .ent-tv-search input {
-    width: 100%;
-    min-height: 42px;
-    font-size: 16px;          /* prevents iOS zoom-on-focus */
-  }
-
-  /* ---- 0.10 Grids: fluid columns via auto-fit ---- */
-  .ent-grid,
-  .edu-grid,
-  .advert-hub-grid,
-  .advert-hub-pricing-grid,
-  .ent-sports-grid,
-  .ent-tv-grid,
-  .partners-grid-mobile {
-    display: grid;
-    gap: 12px;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  }
-
-  /* ---- 0.11 Forms inside hubs: 2-col rows collapse to 1 ---- */
-  .partner-form-row,
-  .bp-form .partner-form-row,
-  .form-row,
-  .share-form-row,
-  .edu-upload-row--two,
-  .advert-hub-form-actions {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 10px;
-  }
-
-  /* ---- 0.12 Inputs/selects/textareas: full width, no zoom ---- */
-  .partner-modal input,
-  .partner-modal select,
-  .partner-modal textarea,
-  .ent-container input,
-  .ent-container select,
-  .ent-container textarea,
-  .edu-container input,
-  .edu-container select,
-  .edu-container textarea,
-  .advert-hub-container input,
-  .advert-hub-container select,
-  .advert-hub-container textarea,
-  #authForm input,
-  #authForm select {
-    width: 100%;
-    font-size: 16px;
-    min-height: 44px;
-  }
-
-  /* ---- 0.13 Close buttons: bigger, always visible ---- */
-  .window-close-btn,
-  .close-modal,
-  .close-search,
-  .partner-modal-close,
-  .advert-detail-close {
-    min-width: 44px;
-    min-height: 44px;
-    font-size: 1.4rem;
-    line-height: 1;
-  }
-
-  /* ---- 0.14 Modal close button stays fixed to container corner ---- */
-  .advert-detail-close {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    z-index: 10;
-    background: rgba(0,0,0,.55);
-    color: #fff;
-    border-radius: 50%;
-  }
-}
-
-/* ==========================================================================
-   1. ENTERTAINMENT HUB
-   ========================================================================== */
-
-@media (max-width: 1024px) {
-  .ent-header {
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .ent-header-title { font-size: 1rem; }
-  .ent-badge { font-size: .65rem; }
-
-  .ent-tab {
-    padding: 10px 14px;
-    font-size: .85rem;
-  }
-
-  .ent-upload-btn { flex: 1 1 auto; justify-content: center; }
-
-  .ent-grid {
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  }
-  .ent-sports-grid {
-    grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  }
-  .ent-tv-grid {
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  }
-
-  /* Add-TV modal becomes a bottom sheet feel */
-  .ent-addtv-container {
-    width: 100%;
-    max-width: 560px;
-    max-height: calc(100dvh - 24px);
-  }
-  .ent-addtv-actions { flex-wrap: wrap; }
-  .ent-addtv-actions button { flex: 1 1 140px; }
-  .ent-emoji-picker { max-height: 140px; overflow-y: auto; }
-}
-
-@media (max-width: 640px) {
-  .ent-container { border-radius: 12px; }
-
-  /* Tabs: full-width pills, horizontal scroll */
-  .ent-tabs {
-    padding: 6px 8px;
-    gap: 6px;
-    border-radius: 10px;
-  }
-  .ent-tab {
-    padding: 9px 12px;
-    font-size: .8rem;
-    border-radius: 999px;
-  }
-  .ent-tab-count { font-size: .65rem; padding: 1px 5px; }
-
-  /* Action row: upload + upload-admin + search */
-  .ent-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .ent-actions .ent-upload-btn { width: 100%; }
-
-  /* Single-column media cards */
-  .ent-grid,
-  .ent-sports-grid,
-  .ent-tv-grid {
-    grid-template-columns: 1fr;
-  }
-
-  /* Footer note wraps nicely */
-  .ent-footer-note { font-size: .75rem; line-height: 1.4; }
-
-  /* Add-TV bottom sheet */
-  .ent-addtv-container {
-    max-width: 100%;
-    border-radius: 14px 14px 0 0;
-    align-self: flex-end;
-    max-height: 92dvh;
-  }
-  .ent-addtv-body { padding: 14px; }
-  .ent-addtv-actions {
-    flex-direction: column-reverse;
-    padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
-  }
-  .ent-addtv-actions button { width: 100%; }
-}
-
-@media (max-width: 380px) {
-  .ent-grid { gap: 10px; }
-  .ent-tab { font-size: .72rem; padding: 8px 10px; }
-}
-
-/* ==========================================================================
-   2. EDUCATION HUB
-   ========================================================================== */
-
-@media (max-width: 1024px) {
-  .edu-tab {
-    padding: 10px 12px;
-    font-size: .85rem;
-    gap: 6px;
-  }
-  .edu-tab span { display: inline; }
-
-  .edu-actions {
-    gap: 8px;
-  }
-  .edu-tutor-btn,
-  .edu-tool-btn {
-    flex: 1 1 auto;
-    justify-content: center;
-    font-size: .85rem;
-    padding: 10px 12px;
-  }
-
-  .edu-grid {
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  }
-
-  /* Library filters: wrap into two rows */
-  .edu-library-filter {
-    padding: 8px;
-    border-radius: 10px;
-  }
-  .edu-lib-filter {
-    flex: 1 1 calc(50% - 8px);
-    justify-content: center;
-    min-height: 40px;
-  }
-
-  /* Upload form grid: cover + fields side-by-side becomes stacked */
-  .edu-upload-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 14px;
-  }
-  .edu-cover-picker { max-width: 220px; }
-  .edu-upload-fields-col { width: 100%; }
-  .edu-upload-form { padding: 14px; }
-}
-
-@media (max-width: 640px) {
-  .edu-container { border-radius: 12px; }
-
-  .edu-tabs {
-    padding: 6px 8px;
-    gap: 6px;
-  }
-  .edu-tab {
-    padding: 9px 11px;
-    font-size: .78rem;
-    border-radius: 999px;
-    flex: 0 0 auto;
-  }
-  /* Hide the icon label text on tiny screens if needed */
-  .edu-tab i { font-size: .9rem; }
-
-  .edu-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .edu-tutor-btn,
-  .edu-tool-btn {
-    width: 100%;
-    font-size: .82rem;
-  }
-
-  .edu-grid { grid-template-columns: 1fr; }
-
-  .edu-library-filter {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .edu-lib-filter,
-  .edu-tool-btn--pdf,
-  .edu-tool-btn--download {
-    width: 100%;
-    justify-content: center;
-  }
-
-  /* Upload form: fully stacked, cover centered */
-  .edu-upload-form { padding: 12px; border-radius: 12px; }
-  .edu-upload-form-head { gap: 8px; }
-  .edu-upload-form-head h4 { font-size: .95rem; }
-  .edu-cover-picker {
-    max-width: 100%;
-    margin: 0 auto;
-  }
-  .edu-cover-placeholder,
-  .edu-cover-preview { min-height: 160px; }
-  .edu-upload-row--two { grid-template-columns: 1fr; }
-}
-
-@media (max-width: 380px) {
-  .edu-tab span:not(.edu-tab-count) { display: none; } /* icon-only tabs */
-  .edu-tab { padding: 9px 10px; }
-  .edu-tab i { font-size: 1rem; }
-}
-
-/* ==========================================================================
-   3. ADVERT HUB
-   ========================================================================== */
-
-@media (max-width: 1024px) {
-  .advert-hub-banner {
-    flex-direction: row;
-    gap: 12px;
-    padding: 14px;
-  }
-  .advert-hub-banner h3 { font-size: 1rem; }
-  .advert-hub-banner p { font-size: .82rem; }
-
-  .advert-hub-tab {
-    padding: 10px 14px;
-    font-size: .85rem;
-  }
-
-  .advert-hub-actions {
-    flex-wrap: wrap;
-  }
-  .advert-hub-select {
-    flex: 1 1 45%;
-    min-height: 42px;
-  }
-
-  .advert-hub-pricing-grid {
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  }
-
-  .advert-hub-stats-row {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 10px;
-  }
-
-  .advert-hub-grid {
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  }
-
-  /* Ad image uploader: full-width drop zone */
-  .adv-image-upload { min-height: 160px; }
-}
-
-@media (max-width: 640px) {
-  .advert-hub-container { border-radius: 12px; }
-
-  .advert-hub-banner {
-    flex-direction: column;
-    text-align: center;
-    padding: 12px;
-  }
-  .advert-hub-banner-icon { font-size: 1.8rem; }
-  .advert-hub-banner h3 { font-size: .95rem; }
-
-  .advert-hub-tabs {
-    padding: 6px 8px;
-    gap: 6px;
-  }
-  .advert-hub-tab {
-    padding: 9px 12px;
-    font-size: .78rem;
-    border-radius: 999px;
-  }
-  .advert-hub-tab i { font-size: .85rem; }
-
-  .advert-hub-actions {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .advert-hub-select { width: 100%; }
-
-  .advert-hub-pricing-grid { grid-template-columns: 1fr; }
-  .advert-hub-price-card { padding: 16px; }
-
-  .advert-hub-stats-row { grid-template-columns: repeat(2, 1fr); }
-  .advert-hub-stat-card { padding: 12px; }
-  .advert-hub-stat-card strong { font-size: 1.3rem; }
-
-  .advert-hub-grid { grid-template-columns: 1fr; }
-
-  /* Post-ad form */
-  .advert-hub-form-actions {
-    flex-direction: column-reverse;
-    gap: 10px;
-  }
-  .advert-hub-form-actions .advert-hub-btn { width: 100%; }
-
-  .adv-image-upload { min-height: 140px; border-radius: 10px; }
-  .adv-image-upload-placeholder span { font-size: .82rem; }
-  .adv-image-url-fallback { font-size: .8rem; }
-
-  .advert-hub-footer-note { font-size: .72rem; line-height: 1.4; }
-}
-
-@media (max-width: 380px) {
-  .advert-hub-tab span:not(.advert-hub-tab-count) { display: none; }
-  .advert-hub-tab { padding: 9px 10px; }
-  .advert-hub-badge { display: none; }
-}
-
-/* ==========================================================================
-   4. PARTNER MODALS (detail, application, become-partner)
-   ========================================================================== */
-
-@media (max-width: 1024px) {
-  .partner-modal {
-    width: 100%;
-    max-width: 640px;
-    max-height: calc(100dvh - 24px);
-  }
-  .partner-modal-header {
-    gap: 12px;
-    padding: 14px 16px;
-  }
-  .partner-modal-avatar { width: 52px; height: 52px; }
-  .partner-modal-title { font-size: 1.05rem; }
-
-  .partner-modal-actions {
-    flex-wrap: wrap;
-    gap: 10px;
-  }
-  .partner-modal-actions button { flex: 1 1 140px; }
-
-  .bp-section-title { font-size: .85rem; }
-}
-
-@media (max-width: 640px) {
-  .partner-modal {
-    max-width: 100%;
-    border-radius: 14px 14px 0 0;
-    align-self: flex-end;
-    max-height: 92dvh;
-  }
-  .partner-modal-overlay {
-    align-items: flex-end;
-    padding: 0;
-  }
-
-  .partner-modal-header {
-    padding: 12px 14px;
+    overflow-x: hidden;
     position: relative;
-    padding-right: 56px; /* room for close btn */
-  }
-  .partner-modal-close {
-    position: absolute;
-    top: 8px;
-    right: 8px;
   }
 
-  .partner-modal-body {
-    padding: 14px;
-  }
-  .partner-modal-title { font-size: .98rem; }
-  .partner-modal-desc { font-size: .85rem; line-height: 1.5; }
-
-  .partner-modal-meta {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-    font-size: .8rem;
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
   }
 
-  .partner-modal-actions {
-    flex-direction: column-reverse;
-    padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
-  }
-  .partner-modal-actions button { width: 100%; }
-
-  /* Application & Become-Partner forms */
-  .partner-apply-form,
-  .bp-form { padding: 12px; }
-  .partner-apply-form h4,
-  .bp-section-title { font-size: .9rem; }
-
-  .bp-terms { font-size: .8rem; align-items: flex-start; gap: 8px; }
-  .bp-terms input { margin-top: 3px; }
-
-  .partner-form-actions {
-    flex-direction: column-reverse;
-    gap: 8px;
-  }
-  .partner-form-actions button { width: 100%; }
-}
-
-@media (max-width: 380px) {
-  .partner-modal-meta { grid-template-columns: 1fr; }
-}
-
-/* ==========================================================================
-   5. AI CHATBOT (modal) + LAUNCHER
-   ========================================================================== */
-
-@media (max-width: 1024px) {
-  .ai-chatbot-modal {
-    width: calc(100% - 24px);
-    max-width: 480px;
-    max-height: 80dvh;
-    right: 12px;
-    bottom: 12px;
-  }
-  .ai-suggestions {
-    display: flex;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    gap: 8px;
-    scrollbar-width: none;
-  }
-  .ai-suggestions::-webkit-scrollbar { display: none; }
-  .ai-suggestions .suggestion {
-    flex: 0 0 auto;
-    white-space: nowrap;
-  }
-}
-
-@media (max-width: 640px) {
-  /* Launcher becomes bottom-right fixed, slightly smaller */
-  .ai-chatbot-container {
-    right: 14px;
-    bottom: 14px;
-    z-index: 9000;
-  }
-  .ai-chatbot-btn {
-    width: 56px;
-    height: 56px;
-    border-radius: 50%;
-  }
-  .ai-chatbot-btn .ai-badge,
-  .ai-chatbot-btn .drag-handle,
-  .ai-drag-label { display: none; }   /* drag is not useful on touch */
-
-  /* Modal becomes a near-fullscreen sheet */
-  .ai-chatbot-modal {
-    position: fixed;
-    inset: auto 0 0 0;
-    right: 0;
-    left: 0;
-    bottom: 0;
-    width: 100%;
+  /* Prevent any single element from forcing horizontal scroll */
+  img,
+  svg,
+  video,
+  canvas,
+  iframe {
     max-width: 100%;
-    max-height: 90dvh;
-    border-radius: 16px 16px 0 0;
-    transform: translateY(0);
+    height: auto;
   }
-  .chat-messages { padding: 12px; }
-  .chat-input {
-    padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
-  }
-  .chat-input input { font-size: 16px; } /* prevent zoom */
-  .send-btn { min-width: 44px; min-height: 44px; }
 
-  .chat-title { font-size: .9rem; }
-  .chat-status { font-size: .7rem; }
-}
-
-/* ==========================================================================
-   6. LOGIN / AUTH MODAL
-   ========================================================================== */
-
-@media (max-width: 640px) {
-  .login-modal { padding: 0; align-items: flex-end; }
-  .modal-content {
-    width: 100%;
-    max-width: 100%;
-    border-radius: 16px 16px 0 0;
-    max-height: 94dvh;
-    overflow-y: auto;
-    padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
-    -webkit-overflow-scrolling: touch;
-  }
-  .auth-mode-tabs { gap: 6px; }
-  .auth-mode-tab { flex: 1; min-height: 44px; font-size: .9rem; }
-
-  .auth-identifier-wrap { flex-direction: row; }
-  .auth-identifier-prefix { font-size: .85rem; padding: 0 8px; }
-
-  .auth-row-between { flex-wrap: wrap; gap: 10px; }
-  .auth-toggle-btn { font-size: .82rem; }
-
-  .auth-btn { width: 100%; min-height: 48px; font-size: 1rem; }
-  .auth-demo-hint { font-size: .72rem; text-align: center; }
-}
-
-/* ==========================================================================
-   7. SEARCH OVERLAY
-   ========================================================================== */
-
-@media (max-width: 640px) {
-  .search-overlay { padding: 0; align-items: flex-start; }
-  .search-container {
-    width: 100%;
-    max-width: 100%;
-    min-height: 100dvh;
-    border-radius: 0;
-    max-height: 100dvh;
-  }
-  .search-input-wrapper {
-    flex-wrap: wrap;
-    padding: 10px;
-    gap: 8px;
-  }
-  .search-input-wrapper input {
-    flex: 1 1 100%;
-    font-size: 16px;
+  /* Better touch targets on all interactive elements */
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  [role="button"],
+  [data-action] {
     min-height: 44px;
-  }
-  .search-actions {
-    flex: 1 1 100%;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-  .search-actions button { min-width: 44px; min-height: 44px; }
-  .search-submit-btn .submit-label { display: none; }
-  .search-shortcut { display: none; } /* no keyboard on mobile */
-}
-
-/* ==========================================================================
-   8. ADVERT DETAIL MODAL
-   ========================================================================== */
-
-@media (max-width: 640px) {
-  .advert-detail-modal { padding: 0; align-items: flex-end; }
-  .advert-detail-container {
-    width: 100%;
-    max-width: 100%;
-    max-height: 92dvh;
-    border-radius: 16px 16px 0 0;
-    flex-direction: column;
-    overflow-y: auto;
-  }
-  .advert-detail-media {
-    width: 100%;
-    min-height: 180px;
-    max-height: 220px;
-    overflow: hidden;
-  }
-  .advert-detail-media img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-  .advert-detail-body {
-    padding: 16px;
-    padding-bottom: calc(16px + env(safe-area-inset-bottom));
-  }
-  .advert-detail-title { font-size: 1.15rem; }
-  .advert-detail-text { font-size: .88rem; line-height: 1.55; }
-  .advert-detail-actions {
-    flex-direction: column-reverse;
-    gap: 8px;
-  }
-  .advert-detail-actions > * { width: 100%; justify-content: center; }
-}
-
-/* ==========================================================================
-   9. HEADER, SIDEBAR & FLOATING NAV ADAPTATION
-   (Header/adverts/nav styles live in header-nav-adverts.css, but we add
-    safe overrides for hub interaction on small screens.)
-   ========================================================================== */
-
-@media (max-width: 1024px) {
-  /* Header advert rail: hide on tablet to keep header clean */
-  .adverts-banner--inline { display: none; }
-
-  .floating-header-inner {
-    gap: 8px;
-    padding: 0 12px;
-  }
-
-  .floating-user-info {
-    gap: 6px;
-  }
-  .floating-user-info .rental-header-btn span,
-  .floating-user-info .advertise-header-btn span { display: none; }
-  .floating-user-info button { min-width: 44px; min-height: 44px; }
-}
-
-@media (max-width: 640px) {
-  .brand-name .company-tagline { display: none; }
-  .brand-name .company-name { font-size: .85rem; }
-  .logo-img img { width: 32px; height: 32px; }
-
-  /* Login button -> compact */
-  .login-btn { padding: 8px 12px; font-size: .85rem; }
-
-  /* Wallet pill: shrink */
-  .balance span:first-of-type { display: none; }
-  #walletBalance { font-size: .82rem; }
-  .balance { padding: 8px 10px; min-height: 44px; }
-}
-
-/* ==========================================================================
-   10. GLOBAL TOUCH / SAFETY
-   ========================================================================== */
-
-@media (max-width: 1024px) {
-  /* Prevent double-tap zoom on action buttons */
-  button, a, [role="button"] {
     touch-action: manipulation;
   }
 
-  /* Tables inside hubs: allow horizontal scroll */
-  .ent-container table,
-  .edu-container table,
-  .advert-hub-container table {
-    display: block;
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
+  /* Inputs: prevent iOS zoom (must be >= 16px) */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+    border-radius: 10px;
   }
 
-  /* Long words / URLs break instead of overflowing */
-  .partner-modal-desc,
-  .advert-detail-text,
-  .edu-upload-form,
-  .advert-hub-banner-text,
-  .chat-messages {
+  /* Long words shouldn't break layouts */
+  p,
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  span,
+  a,
+  li,
+  td {
     overflow-wrap: anywhere;
     word-break: break-word;
   }
 
-  /* Modals: remove body scroll lock issue on iOS */
-  body.modal-open { overflow: hidden; }
-}
-
-@media (max-width: 640px) {
-  /* Safe-area padding for notched devices on sticky footers */
-  .ent-footer,
-  .advert-hub-footer,
-  .partner-modal-actions,
-  .chat-input,
-  .search-input-wrapper,
-  .modal-content {
-    padding-bottom: calc(12px + env(safe-area-inset-bottom));
-  }
-
-  /* Respect reduced-motion for marquees/animations inside hubs */
-  @media (prefers-reduced-motion: reduce) {
-    .adverts-track,
-    .brokerage-arrow,
-    .star-ring,
-    .ai-badge { animation: none !important; }
+  /* Respect device safe areas (notches, rounded corners, home bars) */
+  body {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
   }
 }
 
 /* ==========================================================================
-   11. LANDSCAPE PHONES (short heights)
+   1. SIDEBAR — full-width drawer on phones, narrower on tablets
    ========================================================================== */
-
-@media (max-width: 1024px) and (max-height: 500px) and (orientation: landscape) {
-  .ent-container,
-  .edu-container,
-  .advert-hub-container,
-  .partner-modal,
-  .ai-chatbot-modal {
-    max-height: calc(100dvh - 16px);
-    border-radius: 12px;
-  }
-  .ent-tabs, .edu-tabs, .advert-hub-tabs {
-    padding: 4px 6px;
-  }
-  .ent-tab, .edu-tab, .advert-hub-tab {
-    padding: 7px 10px;
-    font-size: .72rem;
-  }
-  .ent-header, .edu-header, .advert-hub-header {
-    padding: 8px 12px;
-  }
-}
-/* ══════════════════════════════════════════════════════════════════
-   21. TRUSTEES & MANAGEMENT — CONSISTENT IMAGE ALIGNMENT
-   Every headshot is square, equally sized, centered, and its caption
-   is bottom-aligned so grid rows stay tidy on phones & tablets.
-   ══════════════════════════════════════════════════════════════════ */
-.trustees-grid,
-.management-grid {
-  align-items: stretch;
-}
-
-.trustee-card,
-.management-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  height: 100%;
-}
-
-/* Square, cropped-from-the-top headshot — consistent across all cards */
-.trustee-card .management-img,
-.management-card .management-img {
-  aspect-ratio: 1 / 1;
-  width: 100%;
-  max-width: 140px;
-  height: auto;
-  object-fit: cover;
-  object-position: center top;   /* keeps faces in frame */
-  border-radius: 50%;
-  display: block;
-  margin: 0 auto 10px;
-  background: #f3f5f7;           /* fills letterbox if source is transparent */
-}
-
-/* Caption block always sits flush below the photo */
-.trustee-info,
-.management-info {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-start;
-  width: 100%;
-  text-align: center;
-  gap: 2px;
-}
-
-.trustee-info h4,
-.management-info h4 {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.25;
-  word-break: break-word;
-  hyphens: auto;
-}
-
-.trustee-role,
-.management-role {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.25;
-}
-
-@media (max-width: 768px) {
-  .trustee-card .management-img,
-  .management-card .management-img { max-width: 110px; }
-}
-@media (max-width: 480px) {
-  .trustee-card .management-img,
-  .management-card .management-img { max-width: 96px; }
-  .trustee-info h4,
-  .management-info h4 { font-size: 13px; }
-  .trustee-role,
-  .management-role { font-size: 11px; }
-}
-
-/* ══════════════════════════════════════════════════════════════════
-   22. PARTNER CARD MODALS — FULL SCROLL ON SMALL SCREENS
-   Fixes the partner detail / registration dialogs so the ENTIRE
-   services list (and the apply form) is reachable on any device.
-   Layout: pinned header → scrollable body → pinned actions.
-   ══════════════════════════════════════════════════════════════════ */
 @media (max-width: 1024px) {
+  .sidebar {
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    width: min(86vw, 340px) !important;
+    max-width: 340px !important;
+    transform: translateX(-105%);
+    transition: transform 0.32s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 100000 !important;
+    border-radius: 0 18px 18px 0;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: calc(20px + env(safe-area-inset-bottom));
+  }
 
-  /* The overlay itself must NOT scroll — the modal does that internally */
-  #partnerModalOverlay,
-  #becomePartnerModalOverlay {
-    padding: 8px;
-    overflow: hidden !important;
+  .sidebar.open,
+  .sidebar.active,
+  .sidebar.sidebar-open {
+    transform: translateX(0) !important;
+  }
+
+  .sidebar-inner {
+    width: 100% !important;
+    height: 100% !important;
+    display: flex;
+    flex-direction: column;
+    padding: 0 0 16px;
+  }
+
+  .sidebar-header {
+    flex-shrink: 0;
+    position: sticky;
+    top: 0;
+    background: inherit;
+    z-index: 3;
+    padding: 14px 16px;
+  }
+
+  .sidebar-logo img {
+    height: 38px !important;
+    width: auto;
+  }
+
+  .sidebar-company {
+    font-size: 0.9rem;
+    line-height: 1.2;
+  }
+
+  .sidebar-tagline {
+    font-size: 0.72rem;
+    opacity: 0.85;
+  }
+
+  .sidebar-close-btn {
+    width: 40px;
+    height: 40px;
+    display: inline-flex;
     align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    font-size: 1.1rem;
+  }
+
+  .sidebar-nav {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 8px 10px;
+  }
+
+  .sidebar-nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .sidebar-nav-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 13px 14px !important;
+    font-size: 0.95rem;
+    border-radius: 12px;
+    min-height: 46px;
+  }
+
+  .sidebar-nav-link i {
+    width: 22px;
+    text-align: center;
+    font-size: 1.05rem;
+  }
+
+  .sidebar-user-profile {
+    padding: 12px 16px !important;
+    margin: 0 10px 10px;
+    border-radius: 14px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .sidebar-user-avatar img,
+  .sidebar-user-avatar {
+    width: 46px !important;
+    height: 46px !important;
+  }
+
+  .sidebar-user-name {
+    font-size: 0.95rem !important;
+  }
+
+  .sidebar-user-email {
+    font-size: 0.75rem !important;
+  }
+
+  .sidebar-logout-btn,
+  .sidebar-login-btn {
+    width: 100%;
+    justify-content: center;
+    margin-top: 6px;
+    min-height: 42px;
+  }
+
+  .sidebar-actions {
+    padding: 8px 14px;
+    flex-shrink: 0;
+  }
+
+  .sidebar-search-bar {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .sidebar-search-input {
+    flex: 1 1 100%;
+    order: 2;
+  }
+
+  .sidebar-search-submit {
+    width: 100%;
+    order: 4;
+    justify-content: center;
+    min-height: 44px;
+  }
+
+  .sidebar-action-icons {
+    order: 3;
+    gap: 8px;
+  }
+
+  .sidebar-footer {
+    padding: 14px 16px !important;
+    flex-shrink: 0;
+  }
+
+  .sidebar-social {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     justify-content: center;
   }
 
-  /* Modal = flex column, capped to the visual viewport */
-  #partnerModal,
-  #becomePartnerModal {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    width: 100% !important;
-    max-width: 100% !important;
-    height: auto !important;
-    max-height: calc(100dvh - 16px) !important;
-    margin: 0 auto !important;
-    overflow: hidden !important;
-    border-radius: var(--zbs-radius, 16px);
+  .sidebar-social a {
+    width: 38px;
+    height: 38px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
   }
 
-  /* Close button floats above everything, independent of scroll */
-  #partnerModal .partner-modal-close,
-  #becomePartnerModal .partner-modal-close {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    z-index: 40;
-    min-width: 40px;
-    min-height: 40px;
+  .sidebar-version {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    font-size: 0.72rem;
+    margin-top: 10px;
+  }
+
+  .sidebar-copyright {
+    font-size: 0.72rem;
+    text-align: center;
+    margin-top: 6px;
+  }
+
+  .sidebar-overlay {
+    position: fixed !important;
+    inset: 0 !important;
+    background: rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    z-index: 99999 !important;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+
+  .sidebar-overlay.active,
+  .sidebar-overlay.show,
+  body.sidebar-open .sidebar-overlay {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+/* ==========================================================================
+   2. FLOATING HEADER — stack brand / adverts / nav cleanly
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .floating-header {
+    position: sticky !important;
+    top: 0 !important;
+    z-index: 9000 !important;
+    width: 100% !important;
+    padding: 8px 10px !important;
+    margin: 0 !important;
+    border-radius: 0 0 16px 16px !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  .floating-header-inner {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 8px !important;
+    padding: 6px 4px !important;
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  /* --- Brand block --- */
+  .brand {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  .sidebar-toggle-btn {
+    display: inline-flex !important;
+    flex-shrink: 0;
+    width: 42px;
+    height: 42px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 12px;
+  }
+
+  .logo-img img {
+    width: 34px !important;
+    height: 34px !important;
+  }
+
+  .brand-name {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.15;
+  }
+
+  .company-name {
+    font-size: clamp(0.82rem, 3.4vw, 1rem) !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .company-tagline {
+    font-size: clamp(0.6rem, 2.6vw, 0.75rem) !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* --- Advert marquee banner --- */
+  .adverts-banner--inline {
+    width: 100% !important;
+    max-width: 100% !important;
+    order: 3;
+    overflow: hidden;
+    border-radius: 12px;
+    height: auto !important;
+    min-height: 46px;
+  }
+
+  .adverts-track {
+    display: flex !important;
+    gap: 10px;
+    animation-duration: 42s; /* slower for readability */
+  }
+
+  .advert-item {
+    flex: 0 0 auto;
+    gap: 6px !important;
+    padding: 6px 10px !important;
+    font-size: 0.74rem !important;
+  }
+
+  .advert-img {
+    width: 26px !important;
+    height: 26px !important;
+  }
+
+  .advert-tag {
+    font-size: 0.58rem !important;
+    padding: 1px 5px !important;
+  }
+
+  /* --- Right nav / user controls --- */
+  .floating-nav {
+    width: 100% !important;
+    order: 2;
+  }
+
+  .floating-user-info {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    width: 100% !important;
+  }
+
+  .rental-header-btn,
+  .advertise-header-btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    justify-content: center;
+    padding: 9px 10px !important;
+    font-size: 0.8rem !important;
+    gap: 6px !important;
+    white-space: nowrap;
+  }
+
+  .rental-header-btn span,
+  .advertise-header-btn span {
+    display: inline;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .login-btn {
+    flex: 1 1 100px;
+    min-height: 44px;
+    font-size: 0.9rem !important;
+  }
+
+  .user-info-wrapper {
+    flex: 1 1 100%;
+    display: flex !important;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .user-name {
+    font-size: 0.85rem !important;
+    max-width: 45%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .balance {
+    min-height: 44px;
+    padding: 8px 12px !important;
+    font-size: 0.85rem !important;
+  }
+
+  /* Profile dropdown: centered, near-full-width sheet */
+  .profile-section {
+    margin-left: auto;
+  }
+
+  .profile-photo-wrapper {
+    position: static;
+  }
+
+  .profile-photo img {
+    width: 42px !important;
+    height: 42px !important;
+  }
+
+  .profile-dropdown {
+    position: fixed !important;
+    top: auto !important;
+    bottom: calc(12px + env(safe-area-inset-bottom)) !important;
+    left: 12px !important;
+    right: 12px !important;
+    width: auto !important;
+    max-width: none !important;
+    border-radius: 18px !important;
+    max-height: 70vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    z-index: 99999;
+    transform: none !important;
+    margin: 0 !important;
+  }
+
+  .profile-dropdown-item {
+    padding: 14px 16px !important;
+    font-size: 0.95rem;
+  }
+
+  .profile-close-btn {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+@media (max-width: 480px) {
+  .company-tagline .highlight {
+    display: none; /* stars clutter tiny screens */
+  }
+
+  .rental-header-btn span,
+  .advertise-header-btn span {
+    display: none; /* icon-only buttons on small phones */
+  }
+
+  .rental-header-btn,
+  .advertise-header-btn {
+    flex: 0 0 44px;
+    width: 44px;
+    padding: 0 !important;
+  }
+}
+
+/* ==========================================================================
+   3. MAIN CONTENT WRAPPER
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .main-content-wrapper {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 12px clamp(10px, 3vw, 22px) 32px !important;
+    overflow-x: hidden;
+  }
+
+  .section-title {
+    font-size: clamp(1.25rem, 5vw, 1.8rem) !important;
+    text-align: center;
+    line-height: 1.25;
+    margin: 18px 0 14px;
+    padding: 0 6px;
+  }
+}
+
+/* ==========================================================================
+   4. HERO SECTION
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .hero-section {
+    padding: clamp(28px, 6vw, 56px) clamp(14px, 4vw, 32px) !important;
+    border-radius: 18px;
+    text-align: center;
+    min-height: auto !important;
+  }
+
+  .hero-content h1 {
+    font-size: clamp(1.35rem, 6vw, 2.4rem) !important;
+    line-height: 1.2;
+    margin-bottom: 10px;
+  }
+
+  .hero-content p {
+    font-size: clamp(0.88rem, 3.6vw, 1.15rem) !important;
+    line-height: 1.5;
+    margin-bottom: 16px;
+  }
+
+  .hero-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+  }
+
+  .hero-tags .tag-ground,
+  .hero-tags .tag-in-between,
+  .hero-tags .tag-sky {
+    font-size: clamp(0.7rem, 3vw, 0.88rem) !important;
+    padding: 7px 12px !important;
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+/* ==========================================================================
+   5. SERVICES — category grid → single column on phones
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .services-section-main {
+    padding: 0 !important;
+  }
+
+  .category-grid {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 14px !important;
+    width: 100% !important;
+  }
+
+  .category-card {
+    width: 100% !important;
+    border-radius: 16px !important;
+    overflow: hidden;
+  }
+
+  .category-card-header {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    grid-template-areas:
+      "badge icon toggle"
+      "badge icon toggle"
+      "title title title"
+      "sub sub sub";
+    align-items: center;
+    gap: 8px 10px;
+    padding: 16px 14px !important;
+    position: relative;
+    cursor: pointer;
+  }
+
+  .cat-badge {
+    grid-area: badge;
+    align-self: start;
+    font-size: 0.66rem !important;
+    padding: 4px 8px !important;
+    white-space: nowrap;
+  }
+
+  .cat-icon-wrapper {
+    grid-area: icon;
+    justify-self: center;
+    width: clamp(52px, 16vw, 70px) !important;
+    height: clamp(52px, 16vw, 70px) !important;
+  }
+
+  .cat-icon-wrapper img {
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: contain;
+  }
+
+  .cat-title {
+    grid-area: title;
+    font-size: clamp(1.05rem, 4.6vw, 1.35rem) !important;
+    text-align: center;
+    margin: 4px 0 0 !important;
+    line-height: 1.25;
+  }
+
+  .cat-sub {
+    grid-area: sub;
+    font-size: clamp(0.7rem, 3vw, 0.85rem) !important;
+    text-align: center;
+    line-height: 1.4;
+    opacity: 0.85;
+  }
+
+  .cat-toggle-icon {
+    grid-area: toggle;
+    align-self: start;
+    font-size: 0.9rem !important;
+    width: 34px;
+    height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    transition: transform 0.25s ease;
+  }
+
+  .category-card.expanded .cat-toggle-icon {
+    transform: rotate(180deg);
+  }
+
+  .brokerage-arrows {
+    display: none !important;
+  }
+
+  .service-list-container {
+    padding: 0 12px 14px !important;
+  }
+
+  .service-list {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+    width: 100% !important;
+  }
+
+  .service-item {
+    width: 100% !important;
+    text-align: left;
+    justify-content: flex-start;
+    padding: 14px 14px !important;
+    font-size: clamp(0.82rem, 3.4vw, 0.95rem) !important;
+    line-height: 1.35;
+    border-radius: 12px;
+    min-height: 50px;
+    white-space: normal;
+    word-break: break-word;
+  }
+}
+
+/* Tablets: 2-column service grid */
+@media (min-width: 600px) and (max-width: 1024px) {
+  .category-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 16px !important;
+  }
+
+  .service-list {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+}
+
+/* ==========================================================================
+   6. ZBS-STOCKS / SHARE APPLICATION FORM
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .ZBS-Stocks-wrapper,
+  .ZBS-Stocks-container {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .ZBS-Stocks-container {
+    padding: 16px 14px !important;
+    border-radius: 16px;
+    overflow: hidden;
+  }
+
+  .ZBS-Stocks-header h2 {
+    font-size: clamp(1.05rem, 4.6vw, 1.4rem) !important;
+    line-height: 1.3;
+  }
+
+  .ZBS-Stocks-header p {
+    font-size: clamp(0.78rem, 3.2vw, 0.92rem) !important;
+    line-height: 1.45;
+  }
+
+  .share-stock-info {
+    font-size: clamp(0.76rem, 3.1vw, 0.9rem) !important;
+    line-height: 1.5;
+    padding: 12px !important;
+    border-radius: 12px;
+  }
+
+  .share-form-section {
+    padding: 0 !important;
+    margin-bottom: 18px;
+  }
+
+  .share-section-title {
+    font-size: clamp(0.92rem, 3.8vw, 1.1rem) !important;
+  }
+
+  .share-form-row {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+    margin-bottom: 12px !important;
+  }
+
+  .form-group.half,
+  .form-group.full {
+    width: 100% !important;
+    flex: 1 1 100% !important;
+  }
+
+  .form-group label {
+    font-size: clamp(0.78rem, 3.2vw, 0.9rem) !important;
+    margin-bottom: 6px;
+  }
+
+  .form-group input,
+  .form-group select,
+  .form-group textarea {
+    width: 100% !important;
+    min-height: 46px;
+    padding: 11px 12px !important;
+  }
+
+  .share-terms-box {
+    font-size: clamp(0.74rem, 3vw, 0.86rem) !important;
+    line-height: 1.5;
+    padding: 12px !important;
+  }
+
+  .share-terms-box ol {
+    padding-left: 20px;
+    margin: 0;
+  }
+
+  .checkbox-label {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: clamp(0.76rem, 3.1vw, 0.9rem) !important;
+    line-height: 1.45;
+  }
+
+  .checkbox-label input[type="checkbox"] {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    min-height: 20px;
+    margin-top: 1px;
+  }
+
+  .share-form-actions {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    margin-top: 8px;
+  }
+
+  .share-submit-btn,
+  .share-cancel-btn {
+    width: 100% !important;
+    min-height: 50px;
+    justify-content: center;
+    font-size: 0.95rem !important;
+    border-radius: 12px;
+  }
+
+  .share-status {
+    font-size: 0.82rem !important;
+    text-align: center;
+  }
+}
+
+@media (min-width: 600px) and (max-width: 1024px) {
+  .share-form-row {
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+  }
+
+  .form-group.half {
+    flex: 1 1 calc(50% - 6px) !important;
+    width: auto !important;
+  }
+
+  .share-form-actions {
+    flex-direction: row !important;
+  }
+
+  .share-submit-btn,
+  .share-cancel-btn {
+    flex: 1 1 auto;
+    width: auto !important;
+  }
+}
+
+/* ==========================================================================
+   7. PARTNERS SECTION — star → compact mobile grid
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .partners-section {
+    padding: 22px 0 28px !important;
+    border-radius: 18px;
+    overflow: hidden;
+  }
+
+  .partners-header-content {
+    padding: 0 12px;
+  }
+
+  /* Key graphic: scale down, wrap gracefully */
+  .partners-header-logo-wrapper {
+    transform: scale(0.85);
+    transform-origin: center top;
+    margin-bottom: -20px;
+  }
+
+  .key-wrapper {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .key-bow,
+  .key-bow-ring {
+    width: clamp(60px, 18vw, 90px) !important;
+    height: clamp(60px, 18vw, 90px) !important;
+  }
+
+  .key-shaft {
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .key-text-banner {
+    font-size: clamp(0.95rem, 4.2vw, 1.3rem) !important;
+    padding: 8px 14px !important;
+    white-space: normal;
+    line-height: 1.25;
+  }
+
+  .partners-subtitle {
+    font-size: clamp(0.72rem, 3vw, 0.86rem) !important;
+    line-height: 1.45;
+    padding: 0 6px;
+  }
+
+  /* The 8-point star with 30 slots is unusable on phones → hide it,
+     show the mobile grid built by JS instead */
+  .partners-star-container {
+    display: none !important;
+  }
+
+  .partners-grid-mobile {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr)) !important;
+    gap: 8px !important;
+    padding: 14px 12px !important;
+    width: 100% !important;
+    max-width: 720px;
+    margin: 0 auto;
+  }
+
+  .partners-grid-mobile .partner-slot,
+  .partners-grid-mobile [data-slot] {
+    width: 100% !important;
+    aspect-ratio: 1 / 1;
+    border-radius: 12px;
+    min-height: 0 !important;
+  }
+
+  .partners-grid-mobile .partner-slot-inner {
+    width: 100% !important;
+    height: 100% !important;
+    padding: 5px !important;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+  }
+
+  .partners-grid-mobile .partner-logo-img {
+    width: 60% !important;
+    height: 60% !important;
+    object-fit: contain;
+  }
+
+  .partners-grid-mobile .slot-code {
+    font-size: 0.56rem !important;
+  }
+
+  .partner-cta {
+    padding: 18px 12px 0 !important;
+    text-align: center;
+  }
+
+  .partner-cta p {
+    font-size: clamp(0.8rem, 3.4vw, 0.95rem) !important;
+    margin-bottom: 10px;
+  }
+
+  .partner-btn {
+    width: 100%;
+    max-width: 320px;
+    min-height: 50px;
+    justify-content: center;
+    font-size: 0.95rem !important;
+    border-radius: 14px;
+  }
+}
+
+@media (max-width: 380px) {
+  .partners-grid-mobile {
+    grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)) !important;
+    gap: 6px !important;
+  }
+
+  .partners-grid-mobile .slot-code {
+    display: none; /* too tight */
+  }
+}
+
+/* ==========================================================================
+   8. ABOUT SECTION
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .about-combined-section {
+    padding: 20px 0 !important;
+  }
+
+  .about-full-width,
+  .about-company-info {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding: 16px 14px !important;
+    border-radius: 16px;
+  }
+
+  .about-company-info > p {
+    font-size: clamp(0.85rem, 3.5vw, 1rem) !important;
+    line-height: 1.6;
+  }
+
+  .about-vision-mission {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+    margin: 16px 0 !important;
+  }
+
+  .vision-box,
+  .mission-box,
+  .motto-box {
+    width: 100% !important;
+    padding: 14px !important;
+    border-radius: 14px;
+  }
+
+  .vision-box h4,
+  .mission-box h4,
+  .motto-box h4 {
+    font-size: clamp(0.92rem, 3.9vw, 1.08rem) !important;
+  }
+
+  .vision-box p,
+  .mission-box p,
+  .motto-box p {
+    font-size: clamp(0.8rem, 3.3vw, 0.94rem) !important;
+    line-height: 1.5;
+  }
+
+  .values-grid {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+  }
+
+  .value-tag {
+    font-size: clamp(0.72rem, 3vw, 0.85rem) !important;
+    padding: 7px 11px !important;
+  }
+
+  .keys-list-horizontal {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: clamp(0.78rem, 3.2vw, 0.92rem) !important;
+    line-height: 1.45;
+  }
+
+  .key-divider {
+    display: none; /* vertical pipes meaningless in a stack */
+  }
+
+  .key-item {
+    padding: 10px 12px;
+    border-radius: 10px;
+  }
+
+  .about-quality p,
+  .about-safety p {
+    font-size: clamp(0.8rem, 3.3vw, 0.94rem) !important;
+    line-height: 1.55;
+  }
+}
+
+/* ==========================================================================
+   9. MANAGEMENT & TRUSTEES — fluid card grids
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .management-subtitle,
+  .trustees-subtitle {
+    font-size: clamp(0.8rem, 3.4vw, 0.95rem) !important;
+    text-align: center;
+    padding: 0 12px;
+    line-height: 1.45;
+  }
+
+  .management-grid,
+  .trustees-grid {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)) !important;
+    gap: 12px !important;
+    padding: 14px 0 !important;
+    width: 100% !important;
+  }
+
+  .management-card,
+  .trustee-card {
+    width: 100% !important;
+    border-radius: 14px;
+    overflow: hidden;
+    padding: 12px 8px !important;
+  }
+
+  .management-img {
+    width: clamp(64px, 20vw, 96px) !important;
+    height: clamp(64px, 20vw, 96px) !important;
+    object-fit: cover;
+    border-radius: 50%;
+    margin: 0 auto 8px;
+    display: block;
+  }
+
+  .management-info h4,
+  .trustee-info h4 {
+    font-size: clamp(0.82rem, 3.4vw, 0.96rem) !important;
+    line-height: 1.25;
+    text-align: center;
+  }
+
+  .management-role,
+  .trustee-role {
+    font-size: clamp(0.68rem, 2.8vw, 0.8rem) !important;
+    text-align: center;
+    line-height: 1.3;
+  }
+}
+
+@media (max-width: 380px) {
+  .management-grid,
+  .trustees-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 10px !important;
+  }
+}
+
+/* ==========================================================================
+   10. STATISTICS
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .statistics-section {
+    padding: 18px 12px !important;
+    border-radius: 16px;
+  }
+
+  .statistics-subtitle {
+    font-size: clamp(0.78rem, 3.2vw, 0.92rem) !important;
+    text-align: center;
+  }
+
+  .statistics-row {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)) !important;
+    gap: 10px !important;
+    margin-top: 14px;
+  }
+
+  .stat-item {
+    width: 100% !important;
+    padding: 12px 10px !important;
+    border-radius: 12px;
+    flex-direction: row;
+    gap: 10px;
+    align-items: center;
+    justify-content: flex-start;
+  }
+
+  .stat-icon {
+    flex-shrink: 0;
+    width: 38px !important;
+    height: 38px !important;
+    font-size: 1rem !important;
     display: inline-flex;
     align-items: center;
     justify-content: center;
   }
 
-  /* Header pinned by flexbox — never scrolls away */
-  #partnerModal .partner-modal-header,
-  #becomePartnerModal .partner-modal-header {
-    flex: 0 0 auto;
-    position: relative;
-    z-index: 20;
-    border-top-left-radius: inherit;
-    border-top-right-radius: inherit;
+  .stat-text {
+    font-size: clamp(0.78rem, 3.2vw, 0.92rem) !important;
+    line-height: 1.3;
+  }
+}
+
+@media (max-width: 360px) {
+  .statistics-row {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* ==========================================================================
+   11. FOOTER
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .footer-bottom {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 14px !important;
+    padding: 20px 14px calc(20px + env(safe-area-inset-bottom)) !important;
+    text-align: center;
   }
 
-  /* Body = the scrollable area (services list, description, meta) */
-  #partnerModal .partner-modal-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
-    padding-bottom: 12px;
+  .footer-bottom-left,
+  .footer-bottom-center,
+  .footer-bottom-right {
+    width: 100% !important;
+    max-width: 100% !important;
   }
 
-  /* Primary action row pinned at bottom */
-  #partnerModalActions {
-    flex: 0 0 auto;
-    padding-top: 8px;
-  }
-
-  /* Apply form (shown after tapping "Apply Now") gets the scroll area */
-  #partnerApplyForm {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
-    padding-bottom: 12px;
-  }
-
-  /* Registration form scrolls identically */
-  #becomePartnerForm {
-    flex: 1 1 auto;
-    min-height: 0;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    overscroll-behavior: contain;
-    padding-bottom: 12px;
-  }
-
-  /* Footer of the registration modal */
-  #bpFooterActions {
-    flex: 0 0 auto;
-    padding-top: 8px;
-  }
-
-  /* Partner tiles in the mobile grid stay square & centred */
-  .partners-grid-mobile .partner-slot,
-  .partners-grid-mobile [data-slot] {
-    width: 100%;
-    min-height: 90px;
+  .footer-social-icons {
     display: flex;
-    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
     justify-content: center;
   }
-  .partners-grid-mobile .partner-slot-inner {
-    width: 100%;
-    height: 100%;
+
+  .footer-social-icons a {
+    width: 40px;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    font-size: 0.95rem;
+  }
+
+  .footer-copyright {
+    font-size: clamp(0.72rem, 2.9vw, 0.84rem) !important;
+    line-height: 1.5;
+    padding: 0 8px;
+  }
+
+  .footer-nav-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    justify-content: center;
+    padding: 0;
+    margin: 0;
+    list-style: none;
+  }
+
+  .footer-nav-links a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: clamp(0.74rem, 3vw, 0.88rem) !important;
+    padding: 8px 10px;
+    border-radius: 10px;
+    min-height: 40px;
+  }
+}
+
+/* ==========================================================================
+   12. AI CHATBOT — full-screen sheet on phones
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .ai-chatbot-container {
+    position: fixed !important;
+    right: 14px !important;
+    bottom: calc(14px + env(safe-area-inset-bottom)) !important;
+    left: auto !important;
+    top: auto !important;
+    z-index: 9500 !important;
+  }
+
+  .ai-chatbot-btn {
+    width: 56px !important;
+    height: 56px !important;
+    border-radius: 50%;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  }
+
+  .ai-chatbot-btn img {
+    width: 30px !important;
+    height: 30px !important;
+  }
+
+  .ai-badge {
+    font-size: 0.5rem !important;
+    padding: 1px 4px !important;
+  }
+
+  .ai-drag-label,
+  .drag-handle {
+    display: none !important;
+  }
+
+  .ai-chatbot-modal {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
+    height: 100dvh !important;
+    max-width: 100vw !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
     display: flex;
     flex-direction: column;
+    z-index: 100001 !important;
+  }
+
+  .ai-chatbot-modal[hidden] {
+    display: none !important;
+  }
+
+  .chat-header {
+    flex-shrink: 0;
+    padding: 12px 14px;
+    padding-top: calc(12px + env(safe-area-inset-top));
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+
+  .chat-title {
+    font-size: clamp(0.9rem, 3.6vw, 1.05rem) !important;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .chat-logo {
+    width: 28px !important;
+    height: 28px !important;
+  }
+
+  .chat-status {
+    font-size: 0.66rem !important;
+  }
+
+  .close-chat {
+    width: 42px;
+    height: 42px;
+    font-size: 1.4rem;
+    border-radius: 10px;
+  }
+
+  .chat-messages {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 12px !important;
+    gap: 10px;
+  }
+
+  .message,
+  .chat-message {
+    max-width: 88% !important;
+    font-size: clamp(0.82rem, 3.4vw, 0.95rem) !important;
+    line-height: 1.45;
+    padding: 10px 12px !important;
+    border-radius: 14px;
+  }
+
+  .ai-suggestions {
+    flex-shrink: 0;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    gap: 8px;
+    padding: 10px 12px;
+    scrollbar-width: none;
+  }
+
+  .ai-suggestions::-webkit-scrollbar {
+    display: none;
+  }
+
+  .suggestion {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    font-size: 0.78rem !important;
+    padding: 9px 12px !important;
+    min-height: 42px;
+    border-radius: 999px;
+  }
+
+  .chat-input {
+    flex-shrink: 0;
+    padding: 10px 12px;
+    padding-bottom: calc(10px + env(safe-area-inset-bottom));
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .chat-input input {
+    flex: 1 1 auto;
+    min-height: 46px;
+  }
+
+  .send-btn {
+    flex-shrink: 0;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 4px;
+  }
+}
+
+/* ==========================================================================
+   13. AUTH MODAL — bottom sheet on phones
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .login-modal {
+    position: fixed !important;
+    inset: 0 !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: flex-end !important;
+    justify-content: center !important;
+    z-index: 100002 !important;
+    background: rgba(0, 0, 0, 0.55);
+  }
+
+  .login-modal[hidden] {
+    display: none !important;
+  }
+
+  .login-modal .modal-content {
+    width: 100% !important;
+    max-width: 560px !important;
+    max-height: 92vh !important;
+    max-height: 92dvh !important;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    border-radius: 22px 22px 0 0 !important;
+    padding: 20px 16px calc(20px + env(safe-area-inset-bottom)) !important;
+    margin: 0 !important;
+    animation: sheetUp 0.28s ease-out;
+  }
+
+  @keyframes sheetUp {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+
+  .close-modal {
+    position: sticky;
+    top: 0;
+    float: right;
+    width: 42px;
+    height: 42px;
+    font-size: 1.5rem;
+    border-radius: 12px;
+    z-index: 5;
+  }
+
+  .auth-mode-tabs {
+    display: flex;
+    gap: 0;
+    margin: 8px 0 14px;
+    border-radius: 12px;
+    overflow: hidden;
+    position: sticky;
+    top: 0;
+    z-index: 4;
+  }
+
+  .auth-mode-tab {
+    flex: 1 1 50%;
+    min-height: 46px;
+    font-size: 0.9rem !important;
+  }
+
+  #authTitle {
+    font-size: clamp(1.1rem, 4.6vw, 1.4rem) !important;
+    margin: 6px 0 14px;
+    text-align: center;
+  }
+
+  .login-modal .form-group {
+    margin-bottom: 14px;
+  }
+
+  .login-modal .form-group label {
+    font-size: 0.85rem !important;
+  }
+
+  .auth-identifier-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    width: 100%;
+  }
+
+  .auth-identifier-prefix {
+    flex-shrink: 0;
+    padding: 0 10px;
+    font-size: 0.9rem;
+    min-height: 46px;
+    display: inline-flex;
+    align-items: center;
+    border-radius: 10px 0 0 10px;
+  }
+
+  .auth-identifier-wrap input {
+    flex: 1 1 auto;
+    border-radius: 0 10px 10px 0;
+  }
+
+  .auth-password-wrap {
+    position: relative;
+    width: 100%;
+  }
+
+  .auth-password-wrap input {
+    padding-right: 50px;
+    width: 100%;
+  }
+
+  .auth-eye-btn {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 42px;
+    height: 42px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .auth-login-only.auth-row-between {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    margin: 8px 0;
+  }
+
+  .auth-terms-label {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    font-size: 0.82rem !important;
+    line-height: 1.45;
+  }
+
+  .auth-terms-label input[type="checkbox"] {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    min-height: 20px;
+    margin-top: 2px;
+  }
+
+  .auth-btn {
+    width: 100%;
+    min-height: 52px;
+    font-size: 1rem !important;
+    border-radius: 14px;
+    margin-top: 6px;
+  }
+
+  .auth-currency-preview {
+    font-size: 0.84rem !important;
+    padding: 10px 12px !important;
+    border-radius: 10px;
+  }
+
+  .switch-auth {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 0.86rem !important;
+    margin-top: 14px;
+  }
+
+  .auth-switch-btn {
+    min-height: 44px;
+    padding: 8px 16px;
+    font-size: 0.86rem !important;
+    border-radius: 10px;
+  }
+
+  .auth-demo-hint {
+    font-size: 0.74rem !important;
+    text-align: center;
+    word-break: break-all;
     padding: 8px;
+    margin-top: 10px;
   }
-  .partners-grid-mobile .partner-logo-img {
-    max-width: 80%;
-    max-height: 60px;
-    object-fit: contain;
-  }
-  .partners-grid-mobile .slot-code { font-size: 11px; }
 }
 
-/* Phones: full-bleed sheet */
-@media (max-width: 480px) {
-  #partnerModalOverlay,
-  #becomePartnerModalOverlay { padding: 0 !important; }
-
-  #partnerModal,
-  #becomePartnerModal {
-    max-height: 100dvh !important;
-    min-height: 100dvh;
-    border-radius: 0 !important;
+/* ==========================================================================
+   14. SEARCH OVERLAY — full-screen
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .search-overlay {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 100003 !important;
+    padding: 0 !important;
+    background: rgba(0, 0, 0, 0.5);
   }
-  #partnerModal .partner-modal-header,
-  #becomePartnerModal .partner-modal-header { border-radius: 0 !important; }
+
+  .search-overlay[hidden] {
+    display: none !important;
+  }
+
+  .search-overlay-container {
+    width: 100% !important;
+    height: 100% !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+    display: flex;
+    flex-direction: column;
+    padding: calc(14px + env(safe-area-inset-top)) 14px
+             calc(14px + env(safe-area-inset-bottom)) !important;
+    overflow: hidden;
+  }
+
+  .search-overlay-header {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .search-overlay-header h3 {
+    font-size: clamp(0.95rem, 4vw, 1.2rem) !important;
+    line-height: 1.25;
+  }
+
+  .close-search-btn {
+    flex-shrink: 0;
+    width: 42px;
+    height: 42px;
+    font-size: 1.5rem;
+    border-radius: 10px;
+  }
+
+  .overlay-search-bar {
+    flex-shrink: 0;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .overlay-search-input {
+    flex: 1 1 100%;
+    order: 2;
+    min-height: 48px;
+  }
+
+  .overlay-action-icons {
+    order: 3;
+    gap: 8px;
+  }
+
+  .overlay-search-submit {
+    order: 4;
+    width: 100%;
+    min-height: 48px;
+    justify-content: center;
+    font-size: 0.95rem !important;
+  }
+
+  .search-results {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 10px 0;
+    margin-top: 10px;
+    min-height: 0;
+  }
+
+  .search-results .result-item,
+  .search-results [role="listitem"] {
+    width: 100% !important;
+    padding: 12px !important;
+    font-size: clamp(0.82rem, 3.4vw, 0.94rem) !important;
+    line-height: 1.4;
+    border-radius: 12px;
+    margin-bottom: 8px;
+  }
+
+  .search-shortcut {
+    flex-shrink: 0;
+    font-size: 0.7rem !important;
+    text-align: center;
+    padding: 8px 0 0;
+    line-height: 1.5;
+    flex-wrap: wrap;
+    display: flex;
+    gap: 4px;
+    justify-content: center;
+  }
+
+  .search-shortcut kbd {
+    font-size: 0.66rem;
+    padding: 1px 5px;
+  }
+
+  .search-methods {
+    flex: 1 1 100%;
+    margin-top: 4px;
+  }
 }
 
-/* Landscape on short screens: use the full height */
-@media (max-height: 500px) and (orientation: landscape) {
-  #partnerModal,
-  #becomePartnerModal {
-    max-height: 100dvh !important;
+/* ==========================================================================
+   15. GENERIC MODALS (entertainment, advert, partner, etc.)
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .entertainment-modal,
+  .advert-hub-modal,
+  .partner-modal-overlay,
+  .payment-modal-overlay,
+  .advert-detail-modal,
+  .ent-addtv-modal {
+    position: fixed !important;
+    inset: 0 !important;
+    padding: 0 !important;
+    display: flex !important;
+    align-items: stretch !important;
+    justify-content: center !important;
+    z-index: 100010 !important;
+    background: rgba(0, 0, 0, 0.6);
+    overflow: hidden;
+  }
+
+  .entertainment-modal[hidden],
+  .advert-hub-modal[hidden],
+  .partner-modal-overlay[hidden],
+  .payment-modal-overlay[hidden],
+  .advert-detail-modal[hidden],
+  .ent-addtv-modal[hidden] {
+    display: none !important;
+  }
+
+  .ent-container,
+  .advert-hub-container,
+  .partner-modal,
+  .payment-modal,
+  .advert-detail-container,
+  .ent-addtv-container {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 100% !important;
+    max-height: 100% !important;
     border-radius: 0 !important;
+    margin: 0 !important;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .ent-header,
+  .advert-hub-header,
+  .partner-modal-header,
+  .payment-modal > h2,
+  .ent-addtv-header {
+    flex-shrink: 0;
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    padding-top: calc(12px + env(safe-area-inset-top)) !important;
+  }
+
+  /* Scrollable body areas */
+  .ent-content,
+  .advert-hub-content,
+  .partner-modal-body,
+  .payment-modal > form,
+  .advert-detail-container {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    min-height: 0;
+  }
+
+  .ent-tabs,
+  .advert-hub-tabs {
+    flex-shrink: 0;
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    gap: 6px;
+    padding: 8px 12px;
+    scrollbar-width: none;
+  }
+
+  .ent-tabs::-webkit-scrollbar,
+  .advert-hub-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ent-tab,
+  .advert-hub-tab {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    font-size: 0.8rem !important;
+    padding: 9px 14px !important;
+    min-height: 42px;
+    border-radius: 999px;
+  }
+
+  .ent-actions,
+  .advert-hub-actions {
+    flex-shrink: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .ent-search-box,
+  .advert-hub-search-box {
+    flex: 1 1 100%;
+    order: 3;
+    min-height: 44px;
+  }
+
+  .ent-upload-btn {
+    flex: 1 1 calc(50% - 4px);
+    min-height: 44px;
+    font-size: 0.8rem !important;
+    justify-content: center;
+  }
+
+  /* Entertainment grids → 2 cols mobile, 3–4 tablet */
+  .ent-grid,
+  .ent-sports-grid,
+  .ent-tv-grid,
+  .advert-hub-grid {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)) !important;
+    gap: 10px !important;
+    padding: 10px 12px !important;
+    width: 100% !important;
+  }
+
+  .advert-hub-pricing-grid {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+    padding: 12px !important;
+  }
+
+  /* Partner modal form rows → stacked */
+  .partner-form-row {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+    width: 100% !important;
+  }
+
+  .pfield {
+    width: 100% !important;
+    flex: 1 1 100% !important;
+  }
+
+  .pfield label {
+    font-size: 0.82rem !important;
+  }
+
+  .pfield input,
+  .pfield select,
+  .pfield textarea {
+    width: 100% !important;
+    min-height: 46px;
+  }
+
+  .partner-modal-actions,
+  .partner-form-actions,
+  .bp-form .partner-form-actions {
+    flex-shrink: 0;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    padding: 12px 14px calc(14px + env(safe-area-inset-bottom)) !important;
+  }
+
+  .partner-apply-btn,
+  .partner-details-btn,
+  .advert-hub-btn,
+  .ent-tv-submit,
+  .ent-tv-cancel {
+    width: 100% !important;
+    min-height: 48px;
+    justify-content: center;
+    font-size: 0.92rem !important;
+    border-radius: 12px;
+  }
+
+  .partner-modal-close,
+  .payment-modal-close {
+    position: absolute !important;
+    top: calc(8px + env(safe-area-inset-top)) !important;
+    right: 12px !important;
+    width: 42px;
+    height: 42px;
+    font-size: 1.6rem;
+    z-index: 10;
+    border-radius: 10px;
+  }
+
+  /* Payment modal specifics */
+  .payment-modal {
+    padding: 16px 14px calc(16px + env(safe-area-inset-bottom)) !important;
+  }
+
+  .payment-modal h2 {
+    font-size: clamp(1.1rem, 4.5vw, 1.4rem) !important;
+    padding-right: 50px;
+  }
+
+  .pay-methods,
+  .payment-methods-grid {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 10px !important;
+  }
+
+  .pay-context,
+  .pay-wallet-strip {
+    font-size: 0.82rem !important;
+    padding: 10px 12px !important;
+    border-radius: 10px;
+    line-height: 1.45;
+  }
+}
+
+@media (min-width: 600px) and (max-width: 1024px) {
+  .ent-grid,
+  .ent-sports-grid,
+  .ent-tv-grid,
+  .advert-hub-grid {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)) !important;
+  }
+
+  .advert-hub-pricing-grid {
+    grid-template-columns: repeat(3, 1fr) !important;
+  }
+
+  .partner-form-row {
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+  }
+
+  .pfield {
+    flex: 1 1 calc(50% - 6px) !important;
+    width: auto !important;
+  }
+}
+
+/* ==========================================================================
+   16. PAYMENT FAB — repositioned away from chatbot
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .payment-fab {
+    position: fixed !important;
+    left: 14px !important;
+    bottom: calc(14px + env(safe-area-inset-bottom)) !important;
+    right: auto !important;
+    top: auto !important;
+    z-index: 9400 !important;
+    min-height: 52px;
+    padding: 8px 14px 8px 8px !important;
+    border-radius: 999px;
+    max-width: calc(100vw - 100px);
+  }
+
+  .payment-fab-icon {
+    width: 36px !important;
+    height: 36px !important;
+    flex-shrink: 0;
+  }
+
+  .payment-fab-text {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.2;
+    min-width: 0;
+  }
+
+  .payment-fab-hub {
+    font-size: 0.64rem !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 130px;
+  }
+
+  .payment-fab-action {
+    font-size: 0.8rem !important;
+  }
+}
+
+@media (max-width: 380px) {
+  .payment-fab-text {
+    display: none; /* icon-only pill on tiny phones */
+  }
+
+  .payment-fab {
+    width: 52px;
+    height: 52px;
+    padding: 0 !important;
+    justify-content: center;
+  }
+}
+
+/* ==========================================================================
+   17. ADVERT DETAIL MODAL
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .advert-detail-container {
+    padding: calc(14px + env(safe-area-inset-top)) 14px
+             calc(14px + env(safe-area-inset-bottom)) !important;
+  }
+
+  .advert-detail-media {
+    width: 100%;
+    max-height: 40vh;
+    border-radius: 14px;
+    overflow: hidden;
+    margin-bottom: 14px;
+  }
+
+  .advert-detail-media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .advert-detail-body {
+    padding: 0 !important;
+  }
+
+  .advert-detail-title {
+    font-size: clamp(1.1rem, 4.6vw, 1.4rem) !important;
+    line-height: 1.3;
+  }
+
+  .advert-detail-text {
+    font-size: clamp(0.84rem, 3.5vw, 0.98rem) !important;
+    line-height: 1.6;
+  }
+
+  .advert-detail-actions {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+    margin-top: 16px;
+  }
+
+  .advert-detail-cta,
+  .advert-detail-secondary {
+    width: 100% !important;
+    min-height: 50px;
+    justify-content: center;
+    border-radius: 12px;
+    font-size: 0.95rem !important;
+  }
+}
+
+/* ==========================================================================
+   18. ADD TV STATION MODAL
+   ========================================================================== */
+@media (max-width: 1024px) {
+  .ent-addtv-container {
+    padding: 0 !important;
+  }
+
+  .ent-addtv-body {
+    padding: 14px !important;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    flex: 1 1 auto;
+  }
+
+  .ent-addtv-field {
+    margin-bottom: 14px;
+  }
+
+  .ent-addtv-field label {
+    font-size: 0.84rem !important;
+    margin-bottom: 6px;
+  }
+
+  .ent-addtv-field input,
+  .ent-addtv-field select {
+    width: 100%;
+    min-height: 48px;
+  }
+
+  .ent-emoji-picker {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .ent-emoji-picker button {
+    width: 42px;
+    height: 42px;
+    font-size: 1.1rem;
+    border-radius: 10px;
+  }
+}
+
+/* ==========================================================================
+   19. ADVERT POST FORM (image upload)
+   ========================================================================== */
+@media (max-width: 1024px) {
+  #advPostForm {
+    padding: 0 12px !important;
+  }
+
+  #advPostForm .form-row {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 12px !important;
+  }
+
+  #advPostForm .form-group {
+    width: 100% !important;
+  }
+
+  .adv-image-upload {
+    width: 100% !important;
+    min-height: 140px;
+    padding: 16px !important;
+    border-radius: 14px;
+  }
+
+  .adv-image-upload-placeholder {
+    font-size: 0.84rem !important;
+    text-align: center;
+  }
+
+  .adv-image-upload-placeholder i {
+    font-size: 1.8rem !important;
+  }
+
+  .adv-image-preview {
+    width: 100% !important;
+    max-height: 200px;
+  }
+
+  .advert-hub-form-actions {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+  }
+}
+
+@media (min-width: 600px) and (max-width: 1024px) {
+  #advPostForm .form-row {
+    flex-direction: row !important;
+    flex-wrap: wrap !important;
+  }
+
+  #advPostForm .form-group {
+    flex: 1 1 calc(50% - 6px) !important;
+    width: auto !important;
+  }
+
+  .advert-hub-form-actions {
+    flex-direction: row !important;
+  }
+}
+
+/* ==========================================================================
+   20. MISC — toast, status messages, checkboxes, scrollbars
+   ========================================================================== */
+@media (max-width: 1024px) {
+  #advert-hub-toast,
+  .toast,
+  .status-toast {
+    position: fixed !important;
+    bottom: calc(80px + env(safe-area-inset-bottom)) !important;
+    left: 12px !important;
+    right: 12px !important;
+    max-width: none !important;
+    font-size: 0.84rem !important;
+    padding: 12px 14px !important;
+    border-radius: 12px;
+    z-index: 100020 !important;
+    line-height: 1.4;
+    text-align: center;
+  }
+
+  .error-msg,
+  .success-msg,
+  .share-status,
+  .partner-form-status,
+  .bp-status,
+  .advert-hub-status,
+  .ent-addtv-status {
+    font-size: 0.82rem !important;
+    line-height: 1.45;
+    padding: 10px 12px !important;
+    border-radius: 10px;
+    word-break: break-word;
+  }
+
+  /* Custom scrollbars — thinner on mobile */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    border-radius: 3px;
+  }
+}
+
+/* ==========================================================================
+   21. EXTRA-NARROW PHONES (<360px)
+   ========================================================================== */
+@media (max-width: 360px) {
+  .main-content-wrapper {
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+  }
+
+  .hero-content h1 {
+    font-size: 1.3rem !important;
+  }
+
+  .category-card-header {
+    padding: 14px 10px !important;
+  }
+
+  .service-item {
+    font-size: 0.8rem !important;
+    padding: 12px !important;
+  }
+
+  .management-grid,
+  .trustees-grid {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px !important;
+  }
+
+  .statistics-row {
+    grid-template-columns: 1fr !important;
+  }
+
+  .ent-grid,
+  .ent-sports-grid,
+  .ent-tv-grid,
+  .advert-hub-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* ==========================================================================
+   22. LANDSCAPE PHONES — keep some layout sanity
+   ========================================================================== */
+@media (max-width: 1024px) and (orientation: landscape) and (max-height: 500px) {
+  .ai-chatbot-modal,
+  .login-modal .modal-content,
+  .search-overlay-container {
+    max-height: 100vh;
+    max-height: 100dvh;
+  }
+
+  .ent-container,
+  .advert-hub-container,
+  .partner-modal,
+  .payment-modal {
+    max-height: 100vh;
+    max-height: 100dvh;
+  }
+
+  .chat-header,
+  .ent-header,
+  .advert-hub-header,
+  .partner-modal-header {
+    padding-top: 8px !important;
+  }
+}
+
+/* ==========================================================================
+   23. PREFERS-REDUCED-MOTION
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .adverts-track {
+    animation: none !important;
+  }
+}
+
+/* ==========================================================================
+   24. TABLET-ONLY REFINEMENTS (768–1024)
+   ========================================================================== */
+@media (min-width: 768px) and (max-width: 1024px) {
+  .main-content-wrapper {
+    padding: 16px 28px 40px !important;
+  }
+
+  .hero-content h1 {
+    font-size: 2.2rem !important;
+  }
+
+  .category-grid {
+    grid-template-columns: repeat(2, 1fr) !important;
+  }
+
+  .management-grid,
+  .trustees-grid {
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)) !important;
+  }
+
+  .statistics-row {
+    grid-template-columns: repeat(3, 1fr) !important;
+  }
+
+  .login-modal .modal-content {
+    max-width: 620px !important;
+    border-radius: 22px !important;
+    margin: auto !important;
+    max-height: 88vh;
+    max-height: 88dvh;
+  }
+
+  .login-modal {
+    align-items: center !important;
+    padding: 20px !important;
   }
 }

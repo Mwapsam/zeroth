@@ -1,0 +1,721 @@
+/* ================================================================
+   ZBS LOGO STORY — BUTTON
+   ================================================================ */
+.zbs-logo-story-wrap {
+    display: flex;
+    justify-content: center;
+    padding: 0 1rem 1.75rem;
+    margin-top: -.25rem;
+}
+
+.zbs-logo-story-btn {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: .85rem 1.35rem .85rem .85rem;
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #ffffff 0%, #f4fbf6 100%);
+    box-shadow: 0 4px 14px rgba(31, 122, 61, .12);
+    cursor: pointer;
+    transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease;
+    font-family: inherit;
+    color: #14502a;
+    max-width: 560px;
+    width: 100%;
+    text-align: left;
+}
+.zbs-logo-story-btn:hover,
+.zbs-logo-story-btn:focus-visible {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 30px rgba(31, 122, 61, .2);
+    border-color: #1f7a3d;
+    outline: none;
+}
+
+.zbs-logo-story-img {
+    flex-shrink: 0;
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, #e8f8ee, #c8ecd5);
+    display: grid;
+    place-items: center;
+    padding: 6px;
+    box-shadow: inset 0 0 0 2px rgba(31, 122, 61, .15);
+}
+.zbs-logo-story-img img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: 50%;
+}
+
+.zbs-logo-story-text {
+    display: flex;
+    flex-direction: column;
+    gap: .15rem;
+    flex: 1;
+    min-width: 0;
+}
+.zbs-logo-story-title {
+    font-size: .95rem;
+    font-weight: 700;
+    color: #14502a;
+    letter-spacing: .01em;
+}
+.zbs-logo-story-sub {
+    font-size: .76rem;
+    font-weight: 500;
+    color: #527a63;
+}
+
+.zbs-logo-story-arrow {
+    flex-shrink: 0;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: #1f7a3d;
+    color: #fff;
+    display: grid;
+    place-items: center;
+    font-size: .85rem;
+    transition: transform .22s ease;
+}
+.zbs-logo-story-btn:hover .zbs-logo-story-arrow,
+.zbs-logo-story-btn:focus-visible .zbs-logo-story-arrow {
+    transform: translateX(3px);
+    background: #14502a;
+}
+
+/* ================================================================
+   ZBS LOGO STORY — MODAL
+   ================================================================ */
+.zbs-logo-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 10020;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+}
+.zbs-logo-modal[hidden] { display: none; }
+
+.zbs-logo-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(8, 20, 14, .62);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    animation: zbsLogoFade .22s ease;
+}
+
+.zbs-logo-container {
+    position: relative;
+    z-index: 1;
+    width: min(760px, 100%);
+    max-height: 92vh;
+    overflow-y: auto;
+    background: #ffffff;
+    border-radius: 20px;
+    box-shadow: 0 30px 70px rgba(0, 0, 0, .3);
+    animation: zbsLogoPop .28s cubic-bezier(.2, .9, .3, 1.4);
+    scrollbar-width: thin;
+    scrollbar-color: #1f7a3d #e9f5ee;
+}
+.zbs-logo-container::-webkit-scrollbar { width: 8px; }
+.zbs-logo-container::-webkit-scrollbar-track { background: #e9f5ee; }
+.zbs-logo-container::-webkit-scrollbar-thumb { background: #1f7a3d; border-radius: 4px; }
+
+.zbs-logo-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    z-index: 5;
+    width: 38px;
+    height: 38px;
+    border: none;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .18);
+    color: #fff;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    transition: background .18s ease, transform .18s ease;
+}
+.zbs-logo-close:hover {
+    background: rgba(255, 255, 255, .32);
+    transform: rotate(90deg);
+}
+
+/* Header */
+.zbs-logo-header {
+    position: relative;
+    padding: 2.25rem 1.75rem 1.75rem;
+    text-align: center;
+    background: linear-gradient(140deg, #1f7a3d 0%, #14502a 55%, #0d3b1e 100%);
+    color: #fff;
+    border-radius: 20px 20px 0 0;
+    overflow: hidden;
+}
+.zbs-logo-header::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+        radial-gradient(circle at 15% 25%, rgba(255, 255, 255, .12), transparent 45%),
+        radial-gradient(circle at 85% 70%, rgba(255, 255, 255, .08), transparent 50%);
+    pointer-events: none;
+}
+.zbs-logo-header > * { position: relative; z-index: 1; }
+
+.zbs-logo-hero {
+    position: relative;
+    width: 130px;
+    height: 130px;
+    margin: 0 auto 1rem;
+    display: grid;
+    place-items: center;
+}
+.zbs-logo-hero-img {
+    width: 86px;
+    height: 86px;
+    object-fit: contain;
+    border-radius: 50%;
+    background: #ffffff;
+    padding: 8px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, .25);
+    z-index: 3;
+}
+.zbs-logo-hero-ring {
+    position: absolute;
+    border-radius: 50%;
+    border: 2px dashed rgba(255, 255, 255, .35);
+    animation: zbsLogoSpin 22s linear infinite;
+}
+.ring-1 { width: 108px; height: 108px; }
+.ring-2 { width: 130px; height: 130px; border-color: rgba(255, 255, 255, .22); animation-duration: 32s; animation-direction: reverse; }
+.ring-3 { width: 156px; height: 156px; border-style: dotted; border-color: rgba(255, 255, 255, .15); animation-duration: 42s; }
+
+.zbs-logo-header h2 {
+    margin: 0 0 .5rem;
+    font-size: 1.55rem;
+    font-weight: 800;
+    letter-spacing: -.01em;
+    color: #fff;
+}
+.zbs-logo-tagline {
+    margin: 0 auto;
+    max-width: 560px;
+    font-size: .9rem;
+    line-height: 1.55;
+    color: rgba(255, 255, 255, .9);
+}
+
+/* Sections */
+.zbs-logo-section {
+    padding: 1.5rem 1.75rem;
+    border-bottom: 1px solid #eef3f0;
+}
+.zbs-logo-section:last-of-type { border-bottom: none; }
+
+.zbs-logo-section h3 {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    margin: 0 0 .9rem;
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #14502a;
+}
+.zbs-logo-section h3 i {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(135deg, #1f7a3d, #14502a);
+    color: #fff;
+    font-size: .78rem;
+}
+
+.zbs-logo-section p {
+    margin: 0 0 .8rem;
+    font-size: .9rem;
+    line-height: 1.65;
+    color: #2e3a33;
+}
+.zbs-logo-section p:last-child { margin-bottom: 0; }
+
+.zbs-logo-emphasis {
+    padding: .85rem 1rem;
+    background: #f1f9f4;
+    border-left: 4px solid #1f7a3d;
+    border-radius: 8px;
+    font-size: .88rem;
+    color: #1d4a2c;
+}
+
+/* Elements grid */
+.zbs-logo-elements {
+    display: grid;
+    gap: .9rem;
+}
+@media (min-width: 620px) {
+    .zbs-logo-elements { grid-template-columns: 1fr 1fr; }
+    .zbs-logo-element:last-child { grid-column: 1 / -1; }
+}
+
+.zbs-logo-element {
+    display: flex;
+    gap: .85rem;
+    padding: 1rem;
+    background: #fafdfb;
+    border: 1px solid #e4efe8;
+    border-radius: 12px;
+    transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+}
+.zbs-logo-element:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 22px rgba(31, 122, 61, .1);
+    border-color: #bfe0c9;
+}
+
+.zbs-logo-element-icon {
+    flex-shrink: 0;
+    width: 52px;
+    height: 52px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    font-size: 1.4rem;
+    line-height: 1;
+}
+.zbs-logo-element-icon.hand       { background: #fff4e0; }
+.zbs-logo-element-icon.character  { background: #f0f0f0; font-size: 1.1rem; display: flex; align-items: center; justify-content: center; gap: 2px; }
+.zbs-logo-element-icon.green      { background: #e5f6eb; }
+.zbs-logo-element-icon.red        { background: #fde9e9; }
+.zbs-logo-element-icon.blue       { background: #e4f0fb; }
+
+.zbs-logo-element-body h4 {
+    margin: 0 0 .35rem;
+    font-size: .92rem;
+    font-weight: 700;
+    color: #14502a;
+}
+.zbs-logo-element-body p {
+    margin: 0 0 .55rem;
+    font-size: .82rem;
+    line-height: 1.5;
+    color: #4a5a52;
+}
+.zbs-logo-element-body ul {
+    margin: 0;
+    padding-left: 1rem;
+    font-size: .78rem;
+    line-height: 1.55;
+    color: #3d5147;
+}
+.zbs-logo-element-body li { margin-bottom: .18rem; }
+
+/* Motto & Archimedes blockquotes */
+.zbs-logo-motto blockquote,
+.archimedes-quote {
+    margin: 0 0 .9rem;
+    padding: 1rem 1.2rem;
+    background: linear-gradient(135deg, #f1f9f4, #e9f5ee);
+    border-left: 4px solid #1f7a3d;
+    border-radius: 10px;
+    font-style: italic;
+}
+.zbs-logo-motto blockquote p,
+.archimedes-quote p {
+    margin: 0;
+    font-size: 1rem;
+    line-height: 1.55;
+    font-weight: 500;
+    color: #14502a;
+}
+.archimedes-quote cite {
+    display: block;
+    margin-top: .4rem;
+    font-size: .8rem;
+    font-style: normal;
+    font-weight: 600;
+    color: #527a63;
+}
+
+/* Essence list */
+.zbs-logo-essence {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    display: grid;
+    gap: .5rem;
+}
+.zbs-logo-essence li {
+    display: flex;
+    align-items: baseline;
+    gap: .75rem;
+    padding: .6rem .85rem;
+    background: #f7fbf9;
+    border-radius: 8px;
+    font-size: .85rem;
+    line-height: 1.45;
+}
+.zbs-logo-essence li strong {
+    min-width: 130px;
+    font-weight: 700;
+    color: #14502a;
+}
+.zbs-logo-essence li span { color: #3d5147; flex: 1; }
+
+/* Footer */
+.zbs-logo-footer {
+    padding: 1.25rem 1.75rem 1.5rem;
+    background: #f5faf7;
+    border-top: 1px solid #e4efe8;
+    border-radius: 0 0 20px 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .85rem;
+}
+.zbs-logo-slogan {
+    margin: 0;
+    font-size: .88rem;
+    font-weight: 600;
+    color: #14502a;
+    text-align: center;
+}
+.zbs-logo-footer-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .7rem 1.6rem;
+    border: none;
+    border-radius: 10px;
+    background: #1f7a3d;
+    color: #fff;
+    font-weight: 600;
+    font-size: .9rem;
+    cursor: pointer;
+    transition: background .18s ease, transform .18s ease;
+}
+.zbs-logo-footer-btn:hover {
+    background: #14502a;
+    transform: translateY(-1px);
+}
+
+/* Animations */
+@keyframes zbsLogoFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes zbsLogoPop {
+    from { opacity: 0; transform: translateY(16px) scale(.97); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes zbsLogoSpin { to { transform: rotate(360deg); } }
+
+/* Mobile */
+@media (max-width: 600px) {
+    .zbs-logo-story-btn { padding: .75rem 1rem .75rem .75rem; gap: .75rem; }
+    .zbs-logo-story-img { width: 44px; height: 44px; }
+    .zbs-logo-story-title { font-size: .86rem; }
+    .zbs-logo-story-sub   { font-size: .7rem; }
+    .zbs-logo-story-arrow { width: 30px; height: 30px; font-size: .75rem; }
+
+    .zbs-logo-header { padding: 1.75rem 1.1rem 1.25rem; }
+    .zbs-logo-header h2 { font-size: 1.25rem; }
+    .zbs-logo-tagline { font-size: .82rem; }
+    .zbs-logo-hero { width: 108px; height: 108px; }
+    .zbs-logo-hero-img { width: 72px; height: 72px; }
+    .ring-1 { width: 90px; height: 90px; }
+    .ring-2 { width: 108px; height: 108px; }
+    .ring-3 { width: 128px; height: 128px; }
+
+    .zbs-logo-section { padding: 1.1rem; }
+    .zbs-logo-section h3 { font-size: .95rem; }
+    .zbs-logo-element { padding: .8rem; gap: .65rem; }
+    .zbs-logo-element-icon { width: 44px; height: 44px; font-size: 1.2rem; }
+    .zbs-logo-essence li { flex-direction: column; gap: .2rem; }
+    .zbs-logo-essence li strong { min-width: 0; }
+    .zbs-logo-footer { padding: 1rem; }
+}
+/* ================================================================
+   ARCHIMEDES QUOTE — with portrait
+   ================================================================ */
+.archimedes-quote {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 1.1rem;
+    align-items: center;
+    margin: 0 0 .9rem;
+    padding: 1rem 1.2rem;
+    background: linear-gradient(135deg, #f1f9f4, #e9f5ee);
+    border-left: 4px solid #1f7a3d;
+    border-radius: 10px;
+    font-style: italic;
+}
+
+/* Portrait column */
+.archimedes-figure {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .4rem;
+    flex-shrink: 0;
+}
+
+.archimedes-img {
+    width: 96px;
+    height: 96px;
+    object-fit: cover;
+    border-radius: 50%;
+    border: 3px solid #ffffff;
+    box-shadow: 0 4px 14px rgba(31, 122, 61, .22);
+    background: #d9e8df;
+    display: block;
+}
+
+.archimedes-caption {
+    font-size: .68rem;
+    font-style: normal;
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    color: #527a63;
+}
+.archimedes-caption span {
+    display: block;
+    font-size: .62rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: #6d8a7a;
+}
+
+/* Fallback if the image is missing */
+.archimedes-figure.img-missing .archimedes-img { display: none; }
+.archimedes-figure.img-missing::before {
+    content: "🏛️";
+    width: 96px;
+    height: 96px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 3px dashed #bfe0c9;
+    background: #ffffff;
+    font-size: 2.2rem;
+    box-shadow: 0 4px 14px rgba(31, 122, 61, .1);
+}
+
+/* Quote column */
+.archimedes-body p {
+    margin: 0 0 .55rem;
+    font-size: 1rem;
+    line-height: 1.55;
+    font-weight: 500;
+    color: #14502a;
+}
+
+.archimedes-body .archimedes-abbr {
+    margin: 0 0 .55rem;
+    font-size: .82rem;
+    font-style: normal;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: #527a63;
+}
+.archimedes-body .archimedes-abbr strong {
+    font-weight: 800;
+    letter-spacing: .02em;
+    text-transform: none;
+    color: #1f7a3d;
+}
+
+.archimedes-body cite {
+    display: block;
+    font-size: .8rem;
+    font-style: normal;
+    font-weight: 600;
+    color: #527a63;
+}
+.archimedes-body cite::before { content: "— "; }
+
+/* Responsive — stack on narrow screens */
+@media (max-width: 520px) {
+    .archimedes-quote {
+        grid-template-columns: 1fr;
+        gap: .9rem;
+        text-align: center;
+    }
+    .archimedes-img { width: 80px; height: 80px; }
+    .archimedes-figure.img-missing::before { width: 80px; height: 80px; font-size: 1.8rem; }
+    .archimedes-body cite { display: block; margin-top: .25rem; }
+}
+/* ================================================================
+   ARCHIMEDES QUOTE — portrait + quote layout
+   Scoped block: only affects markup using .archimedes-quote
+   ================================================================ */
+
+/* --- Container -------------------------------------------------- */
+.archimedes-quote {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 1.1rem;
+    align-items: center;
+    margin: 0 0 .9rem;
+    padding: 1rem 1.2rem;
+    background: linear-gradient(135deg, #f1f9f4, #e9f5ee);
+    border-left: 4px solid #1f7a3d;
+    border-radius: 10px;
+    font-style: italic;
+}
+
+/* --- Portrait column ------------------------------------------- */
+.archimedes-figure {
+    margin: 0;                    /* reset default <figure> margin */
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .4rem;
+    flex-shrink: 0;
+}
+
+.archimedes-img {
+    display: block;               /* remove inline gap under image */
+    width: 96px;
+    height: 96px;
+    object-fit: cover;
+    border-radius: 50%;
+    border: 3px solid #ffffff;
+    box-shadow: 0 4px 14px rgba(31, 122, 61, .22);
+    background: #d9e8df;          /* placeholder colour while loading */
+    transition: transform .35s ease, box-shadow .35s ease;
+}
+
+/* Optional hover lift — remove if you prefer a static portrait */
+.archimedes-quote:hover .archimedes-img {
+    transform: scale(1.04);
+    box-shadow: 0 8px 22px rgba(31, 122, 61, .3);
+}
+
+/* Missing-image fallback (triggered by .img-missing on the <figure>) */
+.archimedes-figure.img-missing .archimedes-img {
+    display: none;
+}
+.archimedes-figure.img-missing::before {
+    content: "🏛️";
+    width: 96px;
+    height: 96px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    border: 3px dashed #bfe0c9;
+    background: #ffffff;
+    font-size: 2.2rem;
+    box-shadow: 0 4px 14px rgba(31, 122, 61, .1);
+}
+
+/* Caption under the portrait */
+.archimedes-caption {
+    font-size: .68rem;
+    font-style: normal;           /* override inherited italic */
+    font-weight: 600;
+    line-height: 1.2;
+    text-align: center;
+    color: #527a63;
+}
+.archimedes-caption span {
+    display: block;
+    font-size: .62rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: #6d8a7a;
+}
+
+/* --- Quote column ---------------------------------------------- */
+.archimedes-body {
+    min-width: 0;                 /* allows text to wrap inside grid */
+}
+
+.archimedes-body p {
+    margin: 0 0 .55rem;
+    font-size: 1rem;
+    line-height: 1.55;
+    font-weight: 500;
+    color: #14502a;
+}
+.archimedes-body p:last-of-type {
+    margin-bottom: .4rem;         /* tighter gap before <cite> */
+}
+
+.archimedes-body .archimedes-abbr {
+    margin: 0 0 .55rem;
+    font-size: .82rem;
+    font-style: normal;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: #527a63;
+}
+.archimedes-body .archimedes-abbr strong {
+    font-weight: 800;
+    letter-spacing: .02em;
+    text-transform: none;
+    color: #1f7a3d;
+}
+
+.archimedes-body cite {
+    display: block;
+    font-size: .8rem;
+    font-style: normal;
+    font-weight: 600;
+    color: #527a63;
+}
+.archimedes-body cite::before {
+    content: "— ";
+}
+
+/* --- Responsive: stack on narrow screens ---------------------- */
+@media (max-width: 520px) {
+    .archimedes-quote {
+        grid-template-columns: 1fr;
+        gap: .9rem;
+    }
+
+    .archimedes-img {
+        width: 86px;
+        height: 80px;
+    }
+    .archimedes-figure.img-missing::before {
+        width: 86px;
+        height: 86px;
+        font-size: 1.8rem;
+    }
+
+    /* Keep the portrait + caption centred, but leave the quote left-aligned */
+    .archimedes-figure {
+        margin-inline: auto;
+    }
+
+    .archimedes-body p,
+    .archimedes-body .archimedes-abbr,
+    .archimedes-body cite {
+        text-align: left;
+    }
+}
+.zbs-logo-spectrum {
+    margin: 0;
+    line-height: 1.9;
+    color: #2e3a33;
+}
+.zbs-logo-spectrum .cat-badge {
+    vertical-align: baseline;
+    margin: 0 .1rem;
+    font-size: .72rem;
+}

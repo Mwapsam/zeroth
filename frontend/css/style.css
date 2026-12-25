@@ -2063,7 +2063,7 @@ button,
     font-style: italic;
 }
 
-/* ================================================================
+/* ============================================/* ================================================================
    18. BECOME A PARTNER BUTTON
    ================================================================ */
 .partner-cta { text-align: center; padding: clamp(10px, 1.5vw, 20px); border-radius: var(--radius); }
@@ -2118,9 +2118,8 @@ button,
     line-height: 1;
     white-space: nowrap;
 }
-
 /* ================================================================
-   19. DRAGGABLE AI CHATBOT
+   19. DRAGGABLE AI CHATBOT — FULL-COVER CIRCLE + FLOATING BADGE
    ================================================================ */
 .ai-chatbot-container {
     position: fixed;
@@ -2137,7 +2136,11 @@ button,
     -webkit-user-select: none;
     touch-action: none;
 }
-.ai-chatbot-container.dragging { cursor: grabbing; opacity: 0.9; z-index: 1000; }
+.ai-chatbot-container.dragging {
+    cursor: grabbing;
+    opacity: 0.9;
+    z-index: 1000;
+}
 .ai-chatbot-container .ai-drag-label {
     font-size: clamp(0.25rem, 0.4vw, 0.45rem);
     color: var(--color-text-muted);
@@ -2147,24 +2150,30 @@ button,
     pointer-events: none;
     display: block;
 }
+
+/* --- Main circular button --- */
 .ai-chatbot-btn {
     position: relative;
     width: clamp(60px, 5.5vw, 100px);
     height: clamp(60px, 5.5vw, 100px);
-    border-radius: 50%;
-    background: lightgray;
-    border: 3px solid var(--color-border);
-    min-height: 44px;
     min-width: 44px;
+    min-height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 3px solid var(--color-border);
     box-shadow: 0 4px 20px rgba(139, 149, 153, 0.95);
     display: flex;
     align-items: center;
     justify-content: center;
+    overflow: visible;              /* allow badge to sit outside the circle */
     cursor: grab;
     transition: transform 0.2s ease, box-shadow 0.2s ease;
     touch-action: none;
     flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
 }
+
 .ai-chatbot-container.dragging .ai-chatbot-btn {
     cursor: grabbing;
     transform: scale(1.05);
@@ -2172,10 +2181,32 @@ button,
 }
 .ai-chatbot-btn:hover { transform: scale(1.06); }
 .ai-chatbot-btn:active { transform: scale(0.95); }
-.ai-chatbot-btn img { width: 100px; height: 100%; border-radius: 50%; object-fit: cover; pointer-events: none; }
+
+/* --- Image fills the circular button edge-to-edge --- */
+.ai-chatbot-btn img {
+    position: relative;
+    z-index: 1;                     /* sits below the badge */
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: cover;              /* fills the entire circle, no grey ring */
+    object-position: center;
+    display: block;
+    padding: 0;                     /* remove inner spacing */
+    margin: 0;
+    border-radius: 50%;             /* keeps image itself circular */
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-drag: none;
+}
+
+/* --- ZBSAI badge floats OVER the image --- */
 .ai-chatbot-btn .ai-badge {
     position: absolute;
-    top: -4px; right: -4px;
+    top: -4px;
+    right: -4px;
+    z-index: 10;                    /* always above the image */
     background: var(--color-accent);
     color: #fff;
     font-size: clamp(0.3rem, 0.5vw, 0.5rem);
@@ -2183,14 +2214,19 @@ button,
     padding: 2px 6px;
     border-radius: 20px;
     border: 2px solid #fff;
-    pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    pointer-events: none;           /* badge never blocks dragging/clicking */
     white-space: nowrap;
+    line-height: 1.2;
 }
+
+/* --- Drag handle (revealed on hover) --- */
 .ai-chatbot-btn .drag-handle {
     position: absolute;
     bottom: -6px;
     left: 50%;
     transform: translateX(-50%);
+    z-index: 10;                    /* above the image */
     background: var(--color-text-muted);
     color: #fff;
     font-size: clamp(0.3rem, 0.4vw, 0.45rem);
@@ -2201,7 +2237,9 @@ button,
     white-space: nowrap;
     pointer-events: none;
 }
-.ai-chatbot-container:hover .drag-handle { opacity: 0.7; }
+.ai-chatbot-container:hover .drag-handle {
+    opacity: 0.7;
+}
 
 /* ================================================================
    20. AI CHATBOT MODAL
@@ -15093,4 +15131,1292 @@ body.partner-modal-open { overflow: hidden; }
 /* Make sure the ticker track doesn't push the layout */
 .adverts-banner--inline .adverts-track {
     min-width: 0 !important;
+}
+/* =========================================================
+   SIDEBAR SEARCH BAR (NEW COMPONENT)
+   ========================================================= */
+.sidebar-search-container {
+    width: 100%;
+    margin-bottom: 15px;
+    position: relative;
+}
+
+.sidebar-search-bar {
+    display: flex;
+    align-items: center;
+    background: white;
+    border-radius: 50px;
+    padding: 6px 8px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+    border: 1px solid #eee;
+    height: 50px;
+    position: relative;
+    z-index: 2;
+}
+
+/* Plus Button */
+.sidebar-plus-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid #e0e0e0;
+    background: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 18px;
+    color: #333;
+    margin-right: 10px;
+    transition: background 0.2s;
+    flex-shrink: 0;
+}
+
+.sidebar-plus-btn:hover, .sidebar-plus-btn.active {
+    background-color: #f5f5f5;
+}
+
+/* Search Input */
+.sidebar-search-input {
+    flex-grow: 1;
+    border: none;
+    outline: none;
+    font-size: 13px;
+    color: #333;
+    font-weight: 500;
+    background: transparent;
+    min-width: 0;
+}
+
+.sidebar-search-input::placeholder {
+    color: #555;
+    font-weight: 600;
+}
+
+/* Action Icons */
+.sidebar-action-icons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-right: 8px;
+}
+
+.sidebar-icon {
+    cursor: pointer;
+    color: #444;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.sidebar-icon svg {
+    width: 16px;
+    height: 16px;
+    stroke-width: 2;
+}
+
+/* Search Button */
+.sidebar-search-submit {
+    background-color: #f0f4f8;
+    border: none;
+    padding: 6px 10px;
+    border-radius: 30px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    font-weight: 600;
+    color: #333;
+    font-size: 12px;
+    transition: background 0.2s;
+    flex-shrink: 0;
+}
+
+.sidebar-search-submit:hover {
+    background-color: #e2e8f0;
+}
+
+.sidebar-search-submit svg {
+    width: 14px;
+    height: 14px;
+}
+
+/* Dropdown Menu */
+.sidebar-add-menu {
+    position: absolute;
+    top: 55px;
+    left: 0;
+    width: 220px;
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+    border: 1px solid #eaeaea;
+    padding: 10px 0;
+    z-index: 100;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-10px);
+    transition: all 0.2s ease;
+}
+
+.sidebar-add-menu.show {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+
+.sidebar-menu-section {
+    padding: 0 10px;
+}
+
+.sidebar-action-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    cursor: pointer;
+    font-size: 14px;
+    color: #333;
+    font-weight: 500;
+    border-radius: 8px;
+    transition: background 0.15s;
+}
+
+.sidebar-action-item:hover {
+    background-color: #f5f5f5;
+}
+
+.sidebar-action-item svg {
+    width: 18px;
+    height: 18px;
+    stroke: #444;
+    stroke-width: 2;
+    fill: none;
+}
+/* =========================================================
+   SEARCH OVERLAY (NEW DESIGN)
+   ========================================================= */
+
+/* The dark backdrop */
+.search-overlay {
+    position: fixed;
+    inset: 0;
+    background-color: rgba(0, 0, 0, 0.5); /* Dimmed background */
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding-top: 100px; /* Distance from top */
+    z-index: 9999;
+}
+
+/* The main white container */
+.search-overlay-container {
+    background: white;
+    width: 700px;
+    max-width: 90%;
+    border-radius: 20px;
+    padding: 24px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+}
+
+/* Header (Title and Close) */
+.search-overlay-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.search-overlay-header h3 {
+    font-size: 20px;
+    font-weight: 700;
+    color: #333;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.search-overlay-header .ai-badge {
+    background: #f0f0f0;
+    color: #555;
+    font-size: 11px;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-weight: 600;
+}
+
+.close-search-btn {
+    background: transparent;
+    border: none;
+    font-size: 28px;
+    cursor: pointer;
+    color: #666;
+    line-height: 1;
+}
+
+.close-search-btn:hover {
+    color: #000;
+}
+
+/* The New Search Bar */
+.overlay-search-bar {
+    display: flex;
+    align-items: center;
+    background: white;
+    border-radius: 50px;
+    padding: 8px 12px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+    border: 1px solid #e0e0e0;
+    height: 60px;
+    position: relative;
+    z-index: 2;
+}
+
+/* Plus Button */
+.overlay-plus-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid #e0e0e0;
+    background: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 24px;
+    color: #333;
+    margin-right: 15px;
+    transition: background 0.2s;
+    flex-shrink: 0;
+}
+
+.overlay-plus-btn:hover, .overlay-plus-btn.active {
+    background-color: #f5f5f5;
+}
+
+/* Search Input */
+.overlay-search-input {
+    flex-grow: 1;
+    border: none;
+    outline: none;
+    font-size: 16px;
+    color: #333;
+    font-weight: 500;
+    background: transparent;
+    min-width: 0;
+}
+
+.overlay-search-input::placeholder {
+    color: #888;
+}
+
+/* Action Icons */
+.overlay-action-icons {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    margin-right: 15px;
+}
+
+.overlay-icon {
+    cursor: pointer;
+    color: #444;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.overlay-icon svg {
+    width: 20px;
+    height: 20px;
+    stroke-width: 2;
+}
+
+.overlay-icon:hover {
+    color: #000;
+}
+
+/* Search Submit Button */
+.overlay-search-submit {
+    background-color: #f0f4f8;
+    border: none;
+    padding: 10px 20px;
+    border-radius: 30px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    font-weight: 600;
+    color: #333;
+    transition: background 0.2s;
+    flex-shrink: 0;
+}
+
+.overlay-search-submit:hover {
+    background-color: #e2e8f0;
+}
+
+.overlay-search-submit svg {
+    width: 16px;
+    height: 16px;
+}
+
+/* Dropdown Menu inside Overlay */
+.overlay-add-menu {
+    position: absolute;
+    top: 65px;
+    left: 0;
+    width: 220px;
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+    border: 1px solid #eaeaea;
+    padding: 10px 0;
+    z-index: 100;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-10px);
+    transition: all 0.2s ease;
+}
+
+.overlay-add-menu.show {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+
+.overlay-menu-section {
+    padding: 0 10px;
+}
+
+.overlay-action-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    cursor: pointer;
+    font-size: 14px;
+    color: #333;
+    font-weight: 500;
+    border-radius: 8px;
+    transition: background 0.15s;
+}
+
+.overlay-action-item:hover {
+    background-color: #f5f5f5;
+}
+
+.overlay-action-item svg {
+    width: 18px;
+    height: 18px;
+    stroke: #444;
+    stroke-width: 2;
+    fill: none;
+}
+
+/* Shortcuts Footer */
+.search-shortcut {
+    text-align: center;
+    font-size: 13px;
+    color: #888;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+}
+
+.search-shortcut kbd {
+    background: #f0f0f0;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-family: monospace;
+    font-size: 12px;
+    color: #333;
+}
+
+.search-shortcut .search-methods {
+    display: inline-flex;
+    gap: 10px;
+    color: #666;
+}
+
+/* Responsive */
+@media (max-width: 600px) {
+    .overlay-search-bar {
+        flex-wrap: wrap;
+        height: auto;
+        border-radius: 16px;
+        padding: 10px;
+    }
+    .overlay-search-input {
+        width: 100%;
+        margin-bottom: 10px;
+        padding: 5px 0;
+    }
+    .overlay-action-icons {
+        margin-left: auto;
+    }
+    .overlay-search-submit {
+        width: 100%;
+        justify-content: center;
+        margin-top: 10px;
+    }
+}
+/* ================================================================
+   PARTNER SLOT — "Click to view services" hover badge
+   Position-safe: does not move or resize partner slots
+   ================================================================ */
+
+/* Do NOT override .partner-slot overflow or position.
+   Only ensure the inner wrapper can anchor the badge. */
+.partner-slot-inner {
+    position: relative; /* anchor for badge; layout unchanged */
+}
+
+/* Badge — anchored INSIDE the slot, so no clipping/movement */
+.partner-slot-inner::after {
+    content: "Click to view services";
+    position: absolute;
+    left: 50%;
+    bottom: 2px;                      /* stays within slot bounds */
+    transform: translate(-50%, 4px);
+    background: #1f7a3d;
+    color: #fff;
+    font-size: 0.66rem;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.2px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    white-space: nowrap;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    z-index: 5;
+}
+
+/* Show on hover / keyboard focus */
+.partner-slot:hover .partner-slot-inner::after,
+.partner-slot:focus-visible .partner-slot-inner::after {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+
+/* Touch devices: always visible */
+@media (hover: none) {
+    .partner-slot-inner::after {
+        opacity: 1;
+        transform: translate(-50%, 0);
+        font-size: 0.58rem;
+        padding: 3px 6px;
+    }
+}
+.sidebar-search-bar,
+.sidebar-search-container {
+    overflow: hidden;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+
+.sidebar-search-bar::-webkit-scrollbar,
+.sidebar-search-container::-webkit-scrollbar {
+    display: none;
+}
+/* Partner slots — reliable tap handling on touch devices */
+.partner-slot,
+.partners-grid-mobile [data-slot] {
+  cursor: pointer;
+  touch-action: manipulation;                 /* kill 300 ms tap delay */
+  -webkit-tap-highlight-color: transparent;   /* no grey flash */
+  pointer-events: auto;                       /* no transparent overlay steals the tap */
+}
+.partners-grid-mobile [data-slot]:focus-visible {
+  outline: 2px solid #1f7a3d;
+  outline-offset: 2px;
+}
+/* Ensure tooltips don't block taps */
+.partner-slot::after,
+.partner-slot-mobile::after,
+.partner-slot[title]::after {
+  pointer-events: none !important;
+}
+
+/* Ensure the mobile grid is fully tappable */
+.partners-grid-mobile .partner-slot {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+/* ============================================================
+   SIDEBAR WALLET NAV ITEM
+   ============================================================ */
+
+.sidebar-nav-link--wallet {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 11px 14px;
+    border-radius: 10px;
+    color: #334155;
+    font-weight: 600;
+    font-size: 14px;
+    text-decoration: none;
+    transition: background-color .2s, color .2s, transform .12s;
+}
+
+.sidebar-nav-link--wallet:hover {
+    background: linear-gradient(135deg, #ecfdf5, #d1fae5);
+    color: #166534;
+    transform: translateX(2px);
+}
+
+.sidebar-nav-link--wallet:active {
+    transform: translateX(0) scale(.99);
+}
+
+/* icon block with online-dot */
+.sidebar-wallet-icon-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, #1f7a3d, #2ea85c);
+    color: #fff;
+    font-size: 14px;
+    flex-shrink: 0;
+    box-shadow: 0 2px 6px rgba(31, 122, 61, .25);
+}
+
+.sidebar-wallet-status-dot {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #22c55e;
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 2px rgba(34, 197, 94, .25);
+}
+
+.sidebar-wallet-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* live balance chip */
+.sidebar-wallet-balance-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 20px;
+    background: #f1f5f9;
+    border: 1px solid #e2e8f0;
+    font-size: 11px;
+    font-weight: 700;
+    color: #475569;
+    white-space: nowrap;
+    transition: background .2s, color .2s, border-color .2s;
+}
+
+.sidebar-nav-link--wallet:hover .sidebar-wallet-balance-chip {
+    background: #fff;
+    border-color: #86efac;
+    color: #166534;
+}
+
+.sidebar-wallet-balance-chip #sidebarWalletChipCurrency {
+    opacity: .7;
+    font-weight: 600;
+    font-size: 10px;
+}
+
+/* collapse to just the icon + dot on very small screens */
+@media (max-width: 380px) {
+    .sidebar-wallet-balance-chip { display: none; }
+}
+/* ============================================================
+   SIDEBAR — WALLET BUTTON
+   Mirrors the wallet modal header (icon + label + status dot)
+   ============================================================ */
+
+.sidebar-nav-link--wallet {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    position: relative;
+    padding: 11px 14px;
+    border-radius: 10px;
+    color: #334155;
+    font-weight: 600;
+    font-size: 14px;
+    text-decoration: none;
+    transition: background-color .2s, color .2s, transform .12s;
+}
+
+.sidebar-nav-link--wallet:hover {
+    background: linear-gradient(135deg, #ecfdf5, #d1fae5);
+    color: #166534;
+    transform: translateX(2px);
+}
+
+.sidebar-nav-link--wallet:active {
+    transform: translateX(0) scale(.99);
+}
+
+/* Wallet icon — matches the header icon color scheme */
+.sidebar-wallet-icon {
+    color: #1f7a3d;
+    font-size: 16px;
+    width: 20px;
+    text-align: center;
+    flex-shrink: 0;
+    transition: color .2s;
+}
+
+.sidebar-nav-link--wallet:hover .sidebar-wallet-icon {
+    color: #166534;
+}
+
+/* Label */
+.sidebar-wallet-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* Status dot — same green pulse as the wallet modal header */
+.sidebar-wallet-status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #22c55e;
+    box-shadow: 0 0 0 3px rgba(34, 197, 94, .2);
+    flex-shrink: 0;
+    animation: sidebar-wallet-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes sidebar-wallet-pulse {
+    0%, 100% {
+        box-shadow: 0 0 0 3px rgba(34, 197, 94, .2);
+    }
+    50% {
+        box-shadow: 0 0 0 5px rgba(34, 197, 94, .12);
+    }
+}
+
+/* Remove the old balance chip styles if still present */
+.sidebar-wallet-balance-chip,
+.sidebar-wallet-icon-wrap {
+    /* no longer used */
+}
+/* ════════════════════════════════════════════════════════════════════
+   CENTER SERVICE CATEGORY IMAGES
+   ════════════════════════════════════════════════════════════════════ */
+
+.category-card-header {
+  /* Ensure the parent aligns everything to the center */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.cat-icon-wrapper {
+  /* Force the wrapper to perfectly center the image */
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  
+  /* Optional: Give it a consistent size so the cards stay aligned 
+     even if your images have slightly different aspect ratios */
+  width: 90px;
+  height: 90px;
+  margin: 0 auto 12px auto; /* Center it horizontally, add space below */
+}
+
+.cat-icon-wrapper img {
+  /* Ensure the image itself fills the wrapper without stretching */
+  width: 100%;
+  height: 100%;
+  object-fit: contain; /* Keeps the image proportional */
+  display: block;
+}
+
+/* Ensure the text (title & sub) stays centered below the image */
+.cat-title, 
+.cat-sub {
+  text-align: center;
+  width: 100%;
+}
+/* ════════════════════════════════════════════════════════════════════
+   TRUSTEE CARDS — IMAGE CENTERING & BORDER RADIUS
+   ════════════════════════════════════════════════════════════════════ */
+
+/* Ensure the trustee card itself stacks items vertically and centers them */
+.trustee-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  /* Optional: add some padding if it feels too cramped */
+  padding: 20px 15px; 
+}
+
+/* Target the image specifically inside the trustee card */
+.trustee-card .management-img {
+  /* 1. Center the image */
+  display: block;
+  margin: 0 auto 15px auto; /* Centers horizontally, adds space below */
+  
+  /* 2. Make it a perfect circle (same as management usually is) */
+  border-radius: 50%;
+  
+  /* 3. Ensure consistent sizing (adjust 100px to match your management cards) */
+  width: 100px;
+  height: 100px;
+  
+  /* 4. Ensure the image fills the circle without stretching */
+  object-fit: cover;
+  
+  /* Optional: Add a subtle border/shadow to match the management style */
+  border: 3px solid #fff; 
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
+}
+
+/* Ensure the text below stays centered */
+.trustee-info {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  width: 100%;
+}
+
+.trustee-info h4 {
+  margin: 0 0 4px 0;
+  font-weight: 700;
+  font-size: 1.1rem;
+}
+
+.trustee-info .trustee-role {
+  margin: 0;
+  color: #666; /* Adjust to match your theme's muted text color */
+  font-size: 0.9rem;
+}
+/* =========================================================
+   EXACT PARTNERS KEY HEADER DESIGN
+   ========================================================= */
+
+.partners-header {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 40px 20px;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.partners-header-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    position: relative;
+}
+
+.partners-header-logo-wrapper {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* --- THE KEY GRAPHIC --- */
+.key-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    margin-bottom: 20px;
+    zoom: 0.7; /* Scales the design perfectly */
+}
+
+/* 1. Key Bow (The circular head) */
+.key-bow {
+    position: relative;
+    width: 200px;
+    height: 200px;
+    background-color: #4a5c6a; /* Slate blue-gray */
+    border-radius: 50%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 2;
+}
+
+.key-bow-ring {
+    width: 150px;
+    height: 150px;
+    background-color: #f7f7f7;
+    border-radius: 50%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    overflow: hidden;
+}
+
+/* Logo placed inside the key head */
+.partners-header-logo {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 10px;
+    box-sizing: border-box;
+}
+
+.partners-header-logo img {
+    position: absolute;
+    top: 15px;
+    left: 5px;
+    width: 85%;
+    height: 85%;
+    object-fit: contain;
+}
+
+/* 2. Key Shaft (The main body) */
+.key-shaft {
+    position: relative;
+    width: 520px;
+    height: 80px;
+    background-color: #4a5c6a;
+    margin-left: -20px; /* Overlaps the bow */
+    z-index: 1;
+    box-sizing: border-box;
+
+    /* Creates the uniform angled tip */
+    clip-path: polygon(0 0, calc(100% - 35px) 0, 100% 50%, calc(100% - 35px) 100%, 0 100%);
+}
+
+/* 3. Title Group (Centered) */
+.key-title-group {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 3;
+}
+
+.key-text-banner {
+    background-color: #ffffff;
+    padding: 4px 24px;
+    border-radius: 30px;
+    font-weight: 800;
+    font-size: 25px;
+    color: #000;
+    white-space: nowrap;
+}
+
+.decoration-line {
+    display: none;
+}
+
+/* 4. Decoration (Spinning Star) */
+.partners-header-decoration {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 10px;
+    /* Dark circular backdrop so the white star is always visible,
+       even if it overlaps the white banner */
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background-color: #4a5c6a; /* matches the key */
+    flex-shrink: 0;
+}
+
+/* The Spinning Animation */
+@keyframes spinStar {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+}
+
+.decoration-star {
+    /* Dark slate is visible on BOTH the white banner and the slate shaft.
+       (Previously #ffffff — invisible on the white banner.) */
+    color: #ffffff;
+    font-size: 18px;
+    line-height: 1;
+    display: inline-block;
+    animation: spinStar 3s linear infinite;
+}
+
+/* 5. Subtitle (Below the title) */
+.partners-subtitle {
+    position: absolute;
+    top: 25px; /* Pushed below the title banner */
+    left: 35px;
+    transform: translateX(-50%);
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+    margin: 0;
+    white-space: nowrap;
+    letter-spacing: 0.2px;
+    z-index: 3;
+}
+
+/* =========================================================
+   RESPONSIVE BREAKPOINTS
+   ========================================================= */
+
+/* Tablet */
+@media (max-width: 768px) {
+    .partners-header {
+        padding: 20px;
+    }
+    .key-wrapper {
+        zoom: 0.55;
+    }
+}
+
+/* Mobile Phone */
+@media (max-width: 480px) {
+    .partners-header {
+        padding: 10px;
+    }
+    .key-wrapper {
+        zoom: 0.4;
+    }
+}
+/* ================================================================
+   FOOTER MENU BUTTON — image fits container + badge floats over image
+   ================================================================ */
+
+.footer-menu-btn {
+    position: relative;
+    width: clamp(36px, 4.5vw, 48px);
+    height: clamp(36px, 4.5vw, 48px);
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0;                      /* no inner spacing — image fills the button */
+    border-radius: 50%;              /* true circle */
+    background: rgba(227, 234, 235, 0.73);
+    border: 2px solid var(--color-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: visible;               /* badge is offset outside → must not clip */
+    cursor: pointer;
+    transition: all 0.3s ease;
+    flex-shrink: 0;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+}
+.footer-menu-btn:hover {
+    transform: scale(1.05);
+    box-shadow: 0 2px 12px rgba(167, 164, 159, 0.9);
+}
+.footer-menu-btn:active { transform: scale(0.9); }
+
+/* Image fills the circular button edge-to-edge */
+.footer-menu-btn .footer-menu-logo-img {
+    position: relative;
+    z-index: 1;                      /* sits below the badge */
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: cover;               /* covers the whole circle, no gaps */
+    object-position: center;
+    display: block;
+    border-radius: 50%;              /* keeps image itself circular */
+    border: 1px solid var(--color-border);
+    margin: 0;
+    padding: 0;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-drag: none;
+}
+
+/* Badge floats OVER the image */
+.footer-menu-btn .footer-menu-badge {
+    position: absolute;
+    bottom: -4px;
+    right: -4px;
+    z-index: 10;                     /* above the image (z-index: 1) */
+    background: linear-gradient(135deg, #f73920ed, #e76244ec);
+    color: #fff;
+    font-size: clamp(0.55rem, 0.7vw, 0.75rem);
+    font-weight: 800;
+    min-width: clamp(18px, 2.2vw, 22px);
+    height: clamp(18px, 2.2vw, 22px);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 2px solid #fff;
+    line-height: 1;
+    box-shadow: 0 2px 6px rgba(74, 24, 4, 0.914);
+    padding: 0;
+    pointer-events: none;            /* badge never blocks clicks */
+    transition: transform 0.2s ease;
+}
+.footer-menu-btn:hover .footer-menu-badge {
+    transform: scale(1.15) rotate(-8deg);
+}
+.footer-menu-btn .footer-menu-badge::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+    border-radius: 50%;
+    border: 2px solid rgba(59, 130, 246, 0.5);
+    animation: menuBadgePulse 2s ease-out infinite;
+    pointer-events: none;
+}
+@keyframes menuBadgePulse {
+    0%   { transform: scale(1); opacity: 0.8; }
+    100% { transform: scale(1.8); opacity: 0; }
+}
+/* ================================================================
+   GLOBAL / EXTENSIBLE SCROLLBARS
+   ----------------------------------------------------------------
+   Applies to ALL scrollable elements site-wide, including modals,
+   hubs, dropdowns, text areas, the sidebar, chat, and future
+   windows. Uses CSS custom properties so any component can tune
+   it locally without editing this file.
+   ----------------------------------------------------------------
+   Usage:
+     - Default: everything gets the brand scrollbar.
+     - Per-component override:
+         .my-window {
+           --sb-thumb: #1e5b8a;
+           --sb-thumb-hover: #154360;
+           --sb-track: #eef0f2;
+           --sb-size: 10px;
+         }
+   ================================================================ */
+
+/* ----------------------------------------------------------------
+   1. TOKENS (override these on any container to customise)
+   ---------------------------------------------------------------- */
+:root {
+    --sb-size: 8px;                       /* scrollbar thickness */
+    --sb-size-sm: 6px;                    /* thin variant */
+    --sb-size-lg: 12px;                   /* thick variant */
+
+    --sb-track: transparent;              /* scrollbar track bg */
+    --sb-track-radius: 999px;
+    --sb-thumb: rgba(15, 23, 42, 0.22);   /* default thumb */
+    --sb-thumb-hover: rgba(15, 23, 42, 0.38);
+    --sb-thumb-active: var(--color-primary, #e6b42c);
+    --sb-thumb-radius: 999px;
+    --sb-thumb-border: 2px solid transparent;
+    --sb-thumb-bg-clip: padding-box;
+
+    --sb-corner: transparent;
+}
+
+/* ----------------------------------------------------------------
+   2. FIREFOX (standard properties)
+   ---------------------------------------------------------------- */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--sb-thumb) var(--sb-track);
+}
+
+/* ----------------------------------------------------------------
+   3. WEBKIT / BLINK (Chrome, Edge, Safari, Opera)
+   ---------------------------------------------------------------- */
+*::-webkit-scrollbar {
+    width: var(--sb-size);
+    height: var(--sb-size);
+}
+
+*::-webkit-scrollbar-track {
+    background: var(--sb-track);
+    border-radius: var(--sb-track-radius);
+}
+
+*::-webkit-scrollbar-thumb {
+    background-color: var(--sb-thumb);
+    border-radius: var(--sb-thumb-radius);
+    border: var(--sb-thumb-border);
+    background-clip: var(--sb-thumb-bg-clip);
+    transition: background-color 0.2s ease;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+    background-color: var(--sb-thumb-hover);
+}
+
+*::-webkit-scrollbar-thumb:active {
+    background-color: var(--sb-thumb-active);
+}
+
+*::-webkit-scrollbar-corner {
+    background: var(--sb-corner);
+}
+
+/* ----------------------------------------------------------------
+   4. SCROLL CONTAINERS — smooth + contained scrolling
+   ---------------------------------------------------------------- */
+.sidebar-nav,
+.sidebar-actions,
+.chat-messages,
+.footer-notification-dropdown .notification-list,
+.footer-menu-content,
+.search-results,
+.partner-modal-body,
+.partner-modal,
+.ent-content,
+.zbs-logo-container,
+.about-company-info,
+[data-scrollable],
+.scrollable {
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+}
+
+/* ----------------------------------------------------------------
+   5. MODALS / WINDOWS — always show a subtle scrollbar when needed
+   ---------------------------------------------------------------- */
+.login-modal .modal-content,
+.ai-chatbot-modal,
+.partner-modal,
+.become-partner-modal,
+.zbs-logo-container,
+.ent-container,
+[role="dialog"] {
+    max-height: 90vh;
+    max-height: 90dvh;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--sb-thumb) var(--sb-track);
+}
+
+/* ----------------------------------------------------------------
+   6. THIN VARIANT — for compact dropdowns / menus
+   ---------------------------------------------------------------- */
+.notification-list,
+.profile-dropdown,
+.sidebar-add-menu,
+.overlay-add-menu,
+.footer-menu-content,
+.ai-suggestions,
+.dropdown-menu,
+.menu {
+    --sb-size: var(--sb-size-sm);
+    scrollbar-width: thin;
+}
+
+/* ----------------------------------------------------------------
+   7. THICK VARIANT — for large hubs / content windows
+   ---------------------------------------------------------------- */
+.ent-content,
+.zbs-logo-container,
+.partner-modal-body,
+.agriculture-hub,
+.financial-hub,
+.construction-hub,
+[data-scrollable="lg"] {
+    --sb-size: var(--sb-size-lg);
+}
+
+/* ----------------------------------------------------------------
+   8. HIDDEN SCROLLBAR VARIANT (use on custom drag-scroll areas)
+   ---------------------------------------------------------------- */
+.no-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+
+/* ----------------------------------------------------------------
+   9. BRANDED VARIANTS — opt-in per component
+   ---------------------------------------------------------------- */
+.sb-brand {
+    --sb-thumb: rgba(230, 180, 44, 0.55);
+    --sb-thumb-hover: var(--color-primary-dark, #c99a1e);
+    --sb-thumb-active: var(--color-primary, #e6b42c);
+    --sb-track: rgba(230, 180, 44, 0.08);
+}
+
+.sb-fin {
+    --sb-thumb: rgba(30, 91, 138, 0.55);
+    --sb-thumb-hover: var(--fin-primary-dark, #154360);
+    --sb-track: rgba(30, 91, 138, 0.06);
+}
+
+.sb-agri {
+    --sb-thumb: rgba(21, 128, 61, 0.55);
+    --sb-thumb-hover: var(--ag-primary-dark, #166534);
+    --sb-track: rgba(21, 128, 61, 0.06);
+}
+
+.sb-con {
+    --sb-thumb: rgba(30, 58, 138, 0.55);
+    --sb-thumb-hover: var(--con-primary-dark, #172e6e);
+    --sb-track: rgba(30, 58, 138, 0.06);
+}
+
+.sb-adv {
+    --sb-thumb: rgba(234, 88, 12, 0.55);
+    --sb-thumb-hover: var(--adv-primary-dark, #c2410c);
+    --sb-track: rgba(234, 88, 12, 0.06);
+}
+
+/* ----------------------------------------------------------------
+   10. DARK / HIGH-CONTRAST FRIENDLY
+   ---------------------------------------------------------------- */
+@media (prefers-color-scheme: dark) {
+    :root {
+        --sb-thumb: rgba(255, 255, 255, 0.25);
+        --sb-thumb-hover: rgba(255, 255, 255, 0.42);
+        --sb-track: transparent;
+    }
+}
+
+@media (forced-colors: active) {
+    *::-webkit-scrollbar-thumb {
+        background-color: CanvasText;
+        border-color: Canvas;
+    }
+    *::-webkit-scrollbar-track {
+        background-color: Canvas;
+    }
+}
+
+/* ----------------------------------------------------------------
+   11. ACCESSIBILITY — respect reduced motion on thumb transitions
+   ---------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+    *::-webkit-scrollbar-thumb {
+        transition: none;
+    }
 }

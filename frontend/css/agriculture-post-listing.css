@@ -1,0 +1,570 @@
+/* ================================================================
+   ZEROTH BUSINESS SOLUTIONS — AGRICULTURE POST LISTING
+   RESPONSIVE BUTTONS + MODAL + UNIFIED LOCATION
+   ================================================================ */
+
+/* Ensure nothing clips or disables the buttons */
+.zbs-agri-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: 100%;
+  padding: 10px 0;
+  position: relative;
+  z-index: 100;
+  pointer-events: auto !important;
+  overflow: visible !important;
+}
+
+.zbs-agri-action-btn {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 22px;
+  border: none;
+  border-radius: 12px;
+  font-weight: 700;
+  font-size: 0.92rem;
+  line-height: 1.2;
+  cursor: pointer !important;
+  pointer-events: auto !important;
+  position: relative;
+  z-index: 101;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, box-shadow 0.15s ease, background 0.15s ease;
+}
+
+.zbs-agri-action-btn i,
+.zbs-agri-action-btn span {
+  pointer-events: none;
+}
+
+/* ================================================================
+   COMBINED POST BUTTON (replaces separate Post + Admin Post)
+   ================================================================ */
+.zbs-agri-action-btn--combined {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 28px;
+  border: none;
+  border-radius: 40px;
+  font-weight: 700;
+  font-size: 0.92rem;
+  line-height: 1.2;
+  cursor: pointer;
+  pointer-events: auto !important;
+  background: #0b1220;
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(11, 18, 32, 0.25);
+  transition: transform 0.1s, background 0.15s, box-shadow 0.2s;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+.zbs-agri-action-btn--combined i {
+  font-size: 1rem;
+  pointer-events: none;
+}
+
+.zbs-agri-action-btn--combined span {
+  pointer-events: none;
+}
+
+.zbs-agri-action-btn--combined:hover {
+  background: #1e293b;
+  transform: translateY(-1px);
+  box-shadow: 0 10px 22px rgba(11, 18, 32, 0.35);
+}
+
+.zbs-agri-action-btn--combined:active {
+  transform: translateY(0);
+}
+
+/* ================================================================
+   MODAL
+   ================================================================ */
+.zbs-agri-post-modal {
+  position: fixed !important;
+  inset: 0 !important;
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 2147483000 !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  backdrop-filter: blur(2px);
+  pointer-events: auto !important;
+}
+
+.zbs-agri-post-modal[hidden] {
+  display: none !important;
+}
+
+.zbs-agri-post-container {
+  background: #fff;
+  width: 100%;
+  max-width: 780px;
+  max-height: 92vh;
+  border-radius: 16px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3);
+  pointer-events: auto !important;
+}
+
+.zbs-agri-post-header {
+  background: linear-gradient(135deg, #1f7a3d, #16a34a);
+  color: #fff;
+  padding: 14px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.zbs-agri-post-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  font-size: 1.05rem;
+}
+
+.zbs-agri-post-badge {
+  background: rgba(255, 255, 255, 0.25);
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.zbs-agri-post-badge.admin {
+  background: #facc15;
+  color: #713f12;
+}
+
+.zbs-agri-close-btn {
+  background: rgba(255, 255, 255, 0.2);
+  border: none;
+  color: #fff;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 1.3rem;
+  cursor: pointer;
+  pointer-events: auto !important;
+}
+
+#zbsAgriPostForm {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.zbs-agri-post-body {
+  padding: 20px 24px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  max-height: calc(92vh - 130px);
+  scrollbar-width: thin;
+  scrollbar-color: #1f7a3d #e5e7eb;
+}
+
+.zbs-agri-post-body::-webkit-scrollbar { width: 8px; }
+.zbs-agri-post-body::-webkit-scrollbar-thumb { background: #1f7a3d; border-radius: 8px; }
+.zbs-agri-post-body::-webkit-scrollbar-track { background: #f1f5f9; }
+
+.zbs-agri-section-title {
+  font-weight: 700;
+  color: #1f7a3d;
+  margin: 18px 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  border-bottom: 1px solid #e5e7eb;
+  padding-bottom: 6px;
+}
+
+.zbs-agri-post-row {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.zbs-agri-post-row.two { grid-template-columns: 1fr 1fr; }
+.zbs-agri-post-row.three { grid-template-columns: 1fr 1fr 1fr; }
+
+.zbs-agri-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 12px;
+}
+
+.zbs-agri-form-group label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #1f2937;
+}
+
+.zbs-agri-form-group input,
+.zbs-agri-form-group select,
+.zbs-agri-form-group textarea {
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.9rem;
+  background: #fff;
+  outline: none;
+  pointer-events: auto !important;
+}
+
+.zbs-agri-form-group input:focus,
+.zbs-agri-form-group select:focus,
+.zbs-agri-form-group textarea:focus {
+  border-color: #1f7a3d;
+  box-shadow: 0 0 0 3px rgba(31, 122, 61, 0.15);
+}
+
+.zbs-agri-form-hint { font-size: 0.72rem; color: #6b7280; }
+
+.zbs-agri-price-preview {
+  background: #dcfce7;
+  color: #166534;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+/* ================================================================
+   UNIFIED LOCATION SECTION
+   ================================================================ */
+.zbs-agri-geo-wrap {
+  margin-bottom: 10px;
+}
+
+.zbs-agri-geo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  background: #fff;
+  border: 2px solid #1f7a3d;
+  border-radius: 12px;
+  color: #1f7a3d;
+  font-weight: 600;
+  font-size: 0.9rem;
+  cursor: pointer;
+  pointer-events: auto !important;
+  width: 100%;
+  justify-content: center;
+  transition: background 0.15s, transform 0.1s;
+  margin-bottom: 12px;
+}
+
+.zbs-agri-geo-btn:hover:not(:disabled) {
+  background: #dcfce7;
+  transform: translateY(-1px);
+}
+
+.zbs-agri-geo-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+.zbs-agri-geo-btn i { font-size: 1rem; }
+
+.zbs-agri-location-preview {
+  background: #f0fdf4;
+  border: 1px solid #dcfce7;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 0.82rem;
+  color: #166534;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.zbs-agri-location-preview i { color: #1f7a3d; }
+
+.zbs-agri-location-preview .coord {
+  font-family: 'Courier New', monospace;
+  background: #fff;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid #d1d5db;
+  font-size: 0.78rem;
+}
+
+/* ================================================================
+   PHOTO UPLOADER
+   ================================================================ */
+.zbs-agri-photo-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.zbs-agri-photo-title-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.zbs-agri-photo-count {
+  background: #1f7a3d;
+  color: #fff;
+  font-size: 0.7rem;
+  padding: 1px 8px;
+  border-radius: 999px;
+}
+
+.zbs-agri-photo-clear {
+  background: transparent;
+  border: 1px solid #ef4444;
+  color: #ef4444;
+  font-size: 0.72rem;
+  padding: 3px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.zbs-agri-photo-uploader {
+  border: 2px dashed #86efac;
+  background: #f0fdf4;
+  border-radius: 12px;
+  padding: 18px;
+  text-align: center;
+  margin-bottom: 14px;
+}
+
+.zbs-agri-photo-add-btn {
+  background: #1f7a3d;
+  color: #fff;
+  border: none;
+  border-radius: 10px;
+  padding: 12px 22px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: auto !important;
+}
+
+.zbs-agri-photo-add-btn small {
+  font-size: 0.68rem;
+  opacity: 0.85;
+  font-weight: 400;
+}
+
+.zbs-agri-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(90px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.zbs-agri-photo-grid img {
+  width: 100%;
+  height: 80px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 2px solid #fff;
+}
+
+/* ================================================================
+   FORM ACTIONS
+   ================================================================ */
+.zbs-agri-post-actions {
+  padding: 14px 24px;
+  border-top: 1px solid #e5e7eb;
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  align-items: center;
+  flex-shrink: 0;
+  background: #fff;
+}
+
+.zbs-agri-brand-note {
+  margin-right: auto;
+  font-size: 0.72rem;
+  color: #6b7280;
+}
+
+.zbs-agri-btn {
+  border: none;
+  border-radius: 10px;
+  padding: 10px 18px;
+  font-weight: 600;
+  font-size: 0.88rem;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  pointer-events: auto !important;
+}
+
+.zbs-agri-btn:disabled { opacity: 0.65; cursor: not-allowed; }
+.zbs-agri-btn-primary { background: #1f7a3d; color: #fff; }
+.zbs-agri-btn-primary:hover:not(:disabled) { background: #166534; }
+.zbs-agri-btn-ghost { background: #f3f4f6; color: #374151; }
+.zbs-agri-btn-ghost:hover:not(:disabled) { background: #e5e7eb; }
+
+.zbs-agri-post-terms {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.8rem;
+  color: #374151;
+  margin: 10px 0;
+}
+
+.zbs-agri-post-status {
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  font-weight: 500;
+  background: #fef2f2;
+  color: #b91c1c;
+  margin-top: 8px;
+}
+
+.zbs-agri-post-status.success {
+  background: #dcfce7;
+  color: #166534;
+}
+
+/* ================================================================
+   RESPONSIVE
+   ================================================================ */
+@media (max-width: 600px) {
+  .zbs-agri-actions-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .zbs-agri-action-btn,
+  .zbs-agri-action-btn--combined {
+    width: 100%;
+    padding: 14px 18px;
+    font-size: 0.95rem;
+    white-space: normal;
+  }
+  .zbs-agri-post-row.two,
+  .zbs-agri-post-row.three {
+    grid-template-columns: 1fr;
+  }
+  .zbs-agri-post-body { padding: 16px; }
+  .zbs-agri-brand-note { display: none; }
+}
+/* ================================================================
+   FIX: INPUTS / SELECTS / TEXTAREAS — force light surface
+   ================================================================ */
+.zbs-agri-form-group input,
+.zbs-agri-form-group select,
+.zbs-agri-form-group textarea {
+  width: 100%;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  background-color: #ffffff !important;
+  color: #111827 !important;
+  -webkit-text-fill-color: #111827 !important;   /* fixes iOS / autofill dark text */
+  caret-color: #1f7a3d;
+  outline: none;
+  pointer-events: auto !important;
+  box-shadow: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+/* Kill browser autofill dark background */
+.zbs-agri-form-group input:-webkit-autofill,
+.zbs-agri-form-group input:-webkit-autofill:hover,
+.zbs-agri-form-group input:-webkit-autofill:focus,
+.zbs-agri-form-group textarea:-webkit-autofill,
+.zbs-agri-form-group select:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px #ffffff inset !important;
+  -webkit-text-fill-color: #111827 !important;
+  caret-color: #1f7a3d;
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+/* Number input spinners — keep them light & visible */
+.zbs-agri-form-group input[type="number"] {
+  background-color: #ffffff !important;
+  color: #111827 !important;
+}
+.zbs-agri-form-group input[type="number"]::-webkit-inner-spin-button,
+.zbs-agri-form-group input[type="number"]::-webkit-outer-spin-button {
+  opacity: 1;
+  height: auto;
+}
+
+/* Select dropdown arrow — keep native look on white */
+.zbs-agri-form-group select {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%231f2937' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><polyline points='6 9 12 15 18 9'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 12px center;
+  background-size: 12px;
+  padding-right: 34px;
+}
+
+/* Placeholder text readable */
+.zbs-agri-form-group input::placeholder,
+.zbs-agri-form-group textarea::placeholder {
+  color: #9ca3af !important;
+  opacity: 1;
+}
+
+/* Focus state */
+.zbs-agri-form-group input:focus,
+.zbs-agri-form-group select:focus,
+.zbs-agri-form-group textarea:focus {
+  border-color: #1f7a3d !important;
+  box-shadow: 0 0 0 3px rgba(31, 122, 61, 0.15) !important;
+  background-color: #ffffff !important;
+  color: #111827 !important;
+}
+
+/* Disabled / readonly (e.g. calculated total) */
+.zbs-agri-form-group input:disabled,
+.zbs-agri-form-group input[readonly],
+.zbs-agri-form-group select:disabled,
+.zbs-agri-form-group textarea:disabled {
+  background-color: #f3f4f6 !important;
+  color: #4b5563 !important;
+  -webkit-text-fill-color: #4b5563 !important;
+  cursor: not-allowed;
+}

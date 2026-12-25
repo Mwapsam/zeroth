@@ -1112,6 +1112,26 @@
 }
 .shub-att-file:hover { border-color: #6c5ce7; }
 
+.shub-att-location {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 220px;
+    max-width: 280px;
+    padding: 9px 11px;
+    border: 1px solid #4f46a5;
+    border-radius: 10px;
+    background: rgba(108,92,231,.12);
+    color: #dfe7ff;
+    text-decoration: none;
+}
+
+.shub-att-location:hover { border-color: #8b7cff; background: rgba(108,92,231,.18); }
+.shub-att-location-icon { font-size: 20px; }
+.shub-att-location span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.shub-att-location b { font-size: 12px; }
+.shub-att-location small { color: #9faac0; font-size: 10px; margin-top: 2px; }
+
 .shub-message-time { font-size: 0.62rem; color: #5f6b81; margin-top: 2px; }
 /* ---------- 58.9b SEND BUTTON (with image + text badge) ---------- */
 .shub-send-btn {
