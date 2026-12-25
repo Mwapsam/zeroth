@@ -451,7 +451,15 @@
 
         toast(`💱 Currency set to ${state.currency}`);
     }
-
+function payLoanFee(loan) {
+  PaymentGateway.pay({
+    hub: 'Financial Hub',
+    item: `Loan application fee — ${loan.id}`,
+    amount: loan.processingFee,
+    currency: 'ZMW',
+    onSuccess: (r) => submitLoanApplication(loan, r.reference)
+  });
+}
     /* ==========================================================
        OPEN / CLOSE MAIN MODAL
        ========================================================== */
@@ -865,41 +873,32 @@
             submitBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Submitting…';
         }
 
-        const restore = () => {
-            if (submitBtn) {
-                submitBtn.disabled = false;
-                submitBtn.innerHTML = originalLabel || '<i class="fas fa-paper-plane"></i> Submit application';
+        let serverOk = false;
+        if (window.API && window.API.applications) {
+            try {
+                await window.API.applications.create(payload);
+                serverOk = true;
+            } catch (err) {
+                console.warn('[FinancialHub] server submit failed, saving locally:', err.message);
             }
-        };
-        if (!window.API.requireLogin('🔒 Please sign in to apply for a loan')) { restore(); return; }
-
-        // The interest rate is set by the lender on the server.
-        let saved;
-        try {
-            saved = await window.API.finance.applyLoan({
-                amount: payload.amountApplied || payload.amount,
-                termMonths: Math.min(120, Math.max(1, Math.round(payload.termYears * 12))),
-                purpose: payload.loanType,
-                applicant: {
-                    loanType: payload.loanType, currency: payload.currency,
-                    surname: payload.surname, firstName: payload.firstName, otherNames: payload.otherNames,
-                    idNumber: payload.idNumber, nationality: payload.nationality, phone: payload.phone,
-                    address: payload.address, employer: payload.employer,
-                    bankName: payload.bankName, bankBranch: payload.bankBranch
-                }
-            });
-        } catch (err) {
-            toast('❌ ' + window.API.errorMessage(err, 'Could not submit the loan application.'));
-            restore();
-            return;
         }
-        try { localStorage.removeItem('zbs_fin_applications'); } catch (_) {}
 
-        const a = saved && saved.application;
-        toast(a && a.monthlyPayment
-            ? `✅ Loan application submitted. Estimated repayment ${getCurrencySymbol()}${a.monthlyPayment} / month at ${a.interestRate}% — we will contact you.`
-            : '✅ Loan application submitted. We will contact you soon.');
-        restore();
+        try {
+            const key = 'zbs_fin_applications';
+            const existing = JSON.parse(localStorage.getItem(key) || '[]');
+            existing.unshift({ ...payload, _serverSynced: serverOk, _id: 'app_' + Date.now().toString(36) });
+            localStorage.setItem(key, JSON.stringify(existing));
+        } catch (_) {}
+
+        toast(serverOk
+            ? '✅ Loan application submitted. We will contact you soon.'
+            : '✅ Loan application saved. We will sync it once connectivity returns.'
+        );
+
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalLabel || '<i class="fas fa-paper-plane"></i> Submit application';
+        }
 
         setTimeout(() => {
             close();
@@ -1067,3 +1066,183 @@
     }
 
 })();          
+/* ===== Financial Hub: Payment button replacing Currency button ===== */
+document.addEventListener('DOMContentLoaded', () => {
+  const btn   = document.getElementById('fhPaymentBtn');
+  const modal = document.getElementById('fhPaymentModal');
+  const body  = document.getElementById('fhPaymentBody');
+  if (!btn || !modal || !body) return;
+
+  // --- Inject the form markup (trimmed from your first file) ---
+  body.innerHTML = `
+    <form id="fhPaymentForm">
+      <div class="form-group">
+        <label>Transaction Type</label>
+        <div class="transaction-types">
+          <button type="button" class="type-btn active" data-type="deposit">Deposit</button>
+          <button type="button" class="type-btn" data-type="withdraw">Withdraw</button>
+          <button type="button" class="type-btn" data-type="payment">Payment</button>
+        </div>
+        <input type="hidden" id="fhSelectedTransactionType" value="deposit">
+      </div>
+
+      <div class="form-group">
+        <label>Amount</label>
+        <input type="number" id="fhAmountInput" class="input-field" placeholder="Enter amount" min="1" step="0.01" required>
+      </div>
+
+      <div class="converter-box">
+        <label style="margin-bottom:10px;display:block;">Currency Converter</label>
+        <div class="converter-row">
+          <div class="converter-col">
+            <label style="font-size:12px;color:#777;">From</label>
+            <div class="custom-dropdown" id="fhFromCurrencyDropdown">
+              <div class="dropdown-trigger" id="fhFromCurrencyTrigger">
+                <div class="selected-content" id="fhFromCurrencyDisplay"><span class="placeholder-text">Select</span></div>
+                <span class="arrow"></span>
+              </div>
+              <div class="dropdown-options" id="fhFromCurrencyOptions">
+                ${['ZAR','AOA','BWP','ZMW','MZN','NAD','LSL','SZL','MWK','MGA','MUR','USD']
+                  .map(c => `<div class="dropdown-item" data-value="${c}"><span>${c} - ${currencyName(c)}</span></div>`).join('')}
+              </div>
+            </div>
+          </div>
+          <div class="converter-col">
+            <label style="font-size:12px;color:#777;">To</label>
+            <div class="custom-dropdown" id="fhToCurrencyDropdown">
+              <div class="dropdown-trigger" id="fhToCurrencyTrigger">
+                <div class="selected-content" id="fhToCurrencyDisplay"><span class="placeholder-text">Select</span></div>
+                <span class="arrow"></span>
+              </div>
+              <div class="dropdown-options" id="fhToCurrencyOptions">
+                ${['ZMW','ZAR','AOA','BWP','MZN','NAD','LSL','SZL','MWK','MGA','MUR','USD']
+                  .map(c => `<div class="dropdown-item" data-value="${c}"><span>${c} - ${currencyName(c)}</span></div>`).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="converted-result" id="fhConvertedResult"></div>
+        <div class="conversion-rate" id="fhConversionRate"></div>
+        <input type="hidden" id="fhSelectedFromCurrency" value="USD">
+        <input type="hidden" id="fhSelectedToCurrency" value="ZMW">
+      </div>
+
+      <div class="form-group">
+        <label id="fhProviderLabel">Deposit Via</label>
+        <input type="hidden" id="fhSelectedPaymentValue" required>
+        <div class="custom-dropdown" id="fhPaymentDropdown">
+          <div class="dropdown-trigger" id="fhPaymentTrigger">
+            <div class="selected-content" id="fhPaymentDisplay"><span class="placeholder-text">-- Select a provider --</span></div>
+            <span class="arrow"></span>
+          </div>
+          <div class="dropdown-options" id="fhPaymentOptions">
+            <div class="dropdown-item" data-value="airtel"><div class="logo-container"><img src="./images/logo-airtel.png" class="logo" onerror="this.src='https://via.placeholder.com/50x32?text=A'"></div><span>Airtel Money</span></div>
+            <div class="dropdown-item" data-value="mtn"><div class="logo-container"><img src="./images/logo-mtn.jpg" class="logo" onerror="this.src='https://via.placeholder.com/50x32?text=M'"></div><span>MTN Mobile Money</span></div>
+            <div class="dropdown-item" data-value="zamtel"><div class="logo-container"><img src="./images/logo-zamtel.jpg" class="logo" onerror="this.src='https://via.placeholder.com/50x32?text=Z'"></div><span>Zamtel Money</span></div>
+            <div class="dropdown-item" data-value="card"><div class="logo-container"><img src="./images/logo-visa-mastercard.png" class="logo" onerror="this.src='https://via.placeholder.com/50x32?text=Card'"></div><span>Debit / Credit Card</span></div>
+          </div>
+        </div>
+      </div>
+
+      <button type="submit" class="pay-btn" id="fhSubmitBtn">Proceed to Deposit</button>
+    </form>
+  `;
+
+  // --- Wiring (scoped to modal body) ---
+  const q = (sel) => body.querySelector(sel);
+  const typeBtns = body.querySelectorAll('.type-btn');
+  const txInput  = q('#fhSelectedTransactionType');
+  const providerLabel = q('#fhProviderLabel');
+  const submitBtn = q('#fhSubmitBtn');
+
+  typeBtns.forEach(b => b.addEventListener('click', () => {
+    typeBtns.forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    const t = b.dataset.type;
+    txInput.value = t;
+    providerLabel.innerText = t === 'deposit' ? 'Deposit Via' : t === 'withdraw' ? 'Withdraw To' : 'Payment Method';
+    submitBtn.innerText = t === 'deposit' ? 'Proceed to Deposit' : t === 'withdraw' ? 'Proceed to Withdraw' : 'Proceed to Pay';
+  }));
+
+  function setupDropdown(dId, tId, oId, dispId, hId, cb) {
+    const dd = body.querySelector('#' + dId);
+    const tr = body.querySelector('#' + tId);
+    const op = body.querySelector('#' + oId);
+    const di = body.querySelector('#' + dispId);
+    const hi = body.querySelector('#' + hId);
+    tr.addEventListener('click', (e) => {
+      e.stopPropagation();
+      body.querySelectorAll('.dropdown-options').forEach(el => { if (el !== op) el.classList.remove('show'); });
+      body.querySelectorAll('.dropdown-trigger').forEach(el => { if (el !== tr) el.classList.remove('active'); });
+      op.classList.toggle('show'); tr.classList.toggle('active');
+    });
+    document.addEventListener('click', (e) => { if (!dd.contains(e.target)) { op.classList.remove('show'); tr.classList.remove('active'); } });
+    op.querySelectorAll('.dropdown-item').forEach(item => item.addEventListener('click', () => {
+      const val = item.dataset.value;
+      const txt = item.querySelector('span').innerText;
+      const img = item.querySelector('.logo-container');
+      hi.value = val;
+      di.innerHTML = '';
+      if (img) { const c = img.cloneNode(true); const ci = c.querySelector('img'); if (ci) ci.removeAttribute('onerror'); di.appendChild(c); }
+      const s = document.createElement('span'); s.innerText = txt; di.appendChild(s);
+      op.querySelectorAll('.dropdown-item').forEach(i => i.classList.remove('selected'));
+      item.classList.add('selected');
+      op.classList.remove('show'); tr.classList.remove('active');
+      if (cb) cb();
+    }));
+  }
+
+  setupDropdown('fhFromCurrencyDropdown','fhFromCurrencyTrigger','fhFromCurrencyOptions','fhFromCurrencyDisplay','fhSelectedFromCurrency', convertCurrency);
+  setupDropdown('fhToCurrencyDropdown','fhToCurrencyTrigger','fhToCurrencyOptions','fhToCurrencyDisplay','fhSelectedToCurrency', convertCurrency);
+  setupDropdown('fhPaymentDropdown','fhPaymentTrigger','fhPaymentOptions','fhPaymentDisplay','fhSelectedPaymentValue', null);
+
+  const amountInput = q('#fhAmountInput');
+  const convertedResult = q('#fhConvertedResult');
+  const conversionRate = q('#fhConversionRate');
+  const fromInput = q('#fhSelectedFromCurrency');
+  const toInput = q('#fhSelectedToCurrency');
+
+  amountInput.addEventListener('input', convertCurrency);
+
+  async function convertCurrency() {
+    const amount = parseFloat(amountInput.value);
+    const from = fromInput.value, to = toInput.value;
+    if (!amount || amount <= 0) { convertedResult.innerText = ''; conversionRate.innerText = ''; return; }
+    if (from === to) { convertedResult.innerText = `${amount.toFixed(2)} ${to}`; conversionRate.innerText = '1:1 Exchange Rate'; return; }
+    convertedResult.innerText = 'Fetching rate...';
+    try {
+      const res = await fetch(`https://open.er-api.com/v6/latest/${from}`);
+      const data = await res.json();
+      if (data.result === 'success') {
+        const rate = data.rates[to];
+        convertedResult.innerText = `${(amount * rate).toFixed(2)} ${to}`;
+        conversionRate.innerText = `1 ${from} = ${rate.toFixed(4)} ${to}`;
+      } else { convertedResult.innerText = 'Error fetching rates.'; conversionRate.innerText = ''; }
+    } catch (err) { convertedResult.innerText = 'Network error.'; conversionRate.innerText = 'Could not load rates.'; }
+  }
+
+  q('#fhPaymentForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const type = txInput.value, amount = amountInput.value;
+    const from = fromInput.value, to = toInput.value;
+    const method = q('#fhSelectedPaymentValue').value;
+    if (!method) { alert('Please select a provider/method.'); return; }
+    const action = type.charAt(0).toUpperCase() + type.slice(1);
+    alert(`Transaction Summary:\n\nType: ${action}\nAmount: ${amount} ${from}\nConverted to: ${convertedResult.innerText}\nProvider: ${method.toUpperCase()}\n\nRedirecting to ${action} gateway...`);
+  });
+
+  // --- Open / close modal ---
+  const open = () => { modal.hidden = false; document.body.style.overflow = 'hidden'; };
+  const close = () => { modal.hidden = true; document.body.style.overflow = ''; };
+  btn.addEventListener('click', open);
+  modal.querySelectorAll('[data-action="closeFhPayment"]').forEach(el => el.addEventListener('click', close));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !modal.hidden) close(); });
+
+  // tiny helper
+  function currencyName(c) {
+    const map = { ZAR:'South African Rand', AOA:'Angolan Kwanza', BWP:'Botswana Pula', ZMW:'Zambian Kwacha',
+      MZN:'Mozambican Metical', NAD:'Namibian Dollar', LSL:'Lesotho Loti', SZL:'Swazi Lilangeni',
+      MWK:'Malawian Kwacha', MGA:'Malagasy Ariary', MUR:'Mauritian Rupee', USD:'US Dollar' };
+    return map[c] || c;
+  }
+});

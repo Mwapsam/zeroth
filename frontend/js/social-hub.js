@@ -3,9 +3,9 @@
    ----------------------------------------------------------------
    - Real conversations from /api/messages
    - Live delivery via Socket.IO
-   - Image / file / audio / video attachments (uploaded to /api/messages/upload)
+   - Image / file / audio / video / location attachments
    - Read receipts and unread counters
-   - Same visual UI as before (FAB, tabs, filter chips, composer, tools)
+   - Draggable + resizable panel (desktop), full-bleed (mobile)
    ================================================================ */
 (function () {
   'use strict';
@@ -18,11 +18,14 @@
     const meta = document.querySelector('meta[name="api-base"]');
     if (meta && meta.content) return meta.content.replace(/\/+$/, '');
     if (window.ZBS_API_BASE) return String(window.ZBS_API_BASE).replace(/\/+$/, '');
-    return ((location.hostname === 'localhost' || location.hostname === '127.0.0.1') && location.port)
+    return (location.hostname === 'localhost' || location.hostname === '127.0.0.1')
       ? 'http://localhost:5000/api'
-      : location.origin + '/api';
+      : 'https://api.zeroth.co.zm/api';
   })();
 
+  const SOCKET_BASE = API_BASE.replace(/\/api$/, '');
+  const TOKEN_KEY = 'zbs_jwt';
+  const USER_KEY  = 'zbs_user';
 
   /* ---------------- DOM HELPERS ---------------- */
   const $  = (s, r = document) => r.querySelector(s);
@@ -49,17 +52,25 @@
     return new Date(ts).toLocaleDateString();
   };
 
-  /* ---------------- SESSION (window.API) ---------------- */
-  function token() { return window.API ? window.API.getToken() : null; }
+  /* ---------------- TOKEN ---------------- */
+  function token() { try { return localStorage.getItem(TOKEN_KEY); } catch { return null; } }
   function currentUser() {
-    const u = window.API ? window.API.getUser() : null;
-    return u ? Object.assign({}, u, { id: String(u.id || u._id || ''), name: u.name || u.fullName || '' }) : null;
+    try { return JSON.parse(localStorage.getItem(USER_KEY) || 'null'); }
+    catch { return null; }
+  }
+  function authHeaders(extra = {}) {
+    const t = token();
+    return t ? { ...extra, Authorization: 'Bearer ' + t } : extra;
   }
 
   async function apiFetch(path, opts = {}) {
-    let body = opts.body;
-    if (typeof body === 'string') { try { body = JSON.parse(body); } catch { /* leave as is */ } }
-    return window.API.request(path, { method: opts.method || 'GET', body });
+    const res = await fetch(API_BASE + path, {
+      ...opts,
+      headers: authHeaders(opts.headers || {})
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+    return data;
   }
 
   /* ---------------- TOAST ---------------- */
@@ -79,61 +90,59 @@
   /* ---------------- STATE ---------------- */
   const state = {
     open: false,
-    tab: 'inbox',                // 'inbox' | 'accounts'
-    activeOtherId: null,         // current conversation
-    activeOther: null,           // other user object
-    conversations: [],           // inbox rows
-    messages: [],                // messages in the open thread
+    tab: 'inbox',
+    activeOtherId: null,
+    activeOther: null,
+    conversations: [],
+    messages: [],
     unread: 0,
-    pollTimer: null,
-    attachments: [],             // pending composer attachments (already uploaded)
+    socket: null,
+    attachments: [],
     uploading: 0,
-    search: ''
+    search: '',
+    locationWatchId: null,
+    locationTimeoutId: null
   };
 
-  /* ---------------- POLLING (no websocket server) ----------------
-     Open panel: refresh the inbox and the open thread every 10 s.
-     Closed: refresh the unread badge every 60 s. */
+  /* ---------------- SOCKET.IO ---------------- */
   function connectSocket() {
-    stopPolling();
-    if (!token()) return;
-    const tick = async () => {
-      if (!token()) return stopPolling();
-      if (document.hidden) return;
-      if (state.open) {
-        await refreshConversations();
-        if (state.activeOtherId) await refreshThread();
-      } else {
-        try {
-          const r = await window.API.messages.unreadCount();
-          const n = Number(r.count ?? r.unread ?? 0);
-          if (n > state.unread) toast('💬 New message');
-          state.unread = n;
-          renderMeta();
-        } catch (e) { /* offline: try again next tick */ }
-      }
-    };
-    state.pollTimer = setInterval(tick, state.open ? 10000 : 60000);
-  }
-  function stopPolling() {
-    if (state.pollTimer) clearInterval(state.pollTimer);
-    state.pollTimer = null;
-  }
+    if (!window.io || !token()) return;
+    if (state.socket && state.socket.connected) return;
 
-  /** Reload the open thread; only re-render when something changed. */
-  async function refreshThread() {
-    const otherId = state.activeOtherId;
-    if (!otherId) return;
-    try {
-      const r = await apiFetch(`/messages/${otherId}`);
-      if (otherId !== state.activeOtherId) return;
-      const msgs = r.messages || [];
-      const lastId = (m) => (m ? String(m.id || m._id) : '');
-      if (msgs.length !== state.messages.length || lastId(msgs[msgs.length - 1]) !== lastId(state.messages[state.messages.length - 1])) {
-        state.messages = msgs;
+    state.socket = window.io(SOCKET_BASE, {
+      auth: { token: token() },
+      transports: ['websocket', 'polling'],
+      reconnection: true,
+      reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000
+    });
+
+    state.socket.on('connect', () => console.log('🔌 Social Hub socket connected'));
+
+    state.socket.on('message:new', (msg) => {
+      const otherId = msg.from?.id || msg.from?._id || msg.from;
+      const meId = currentUser()?.id;
+
+      if (String(otherId) !== String(state.activeOtherId)) {
+        if (String(msg.from?.id || msg.from?._id) !== String(meId)) {
+          toast(`💬 New message from ${msg.from?.name || 'someone'}`);
+        }
+      } else {
+        state.messages.push(msg);
         renderThread();
+        if (String(msg.to?.id || msg.to?._id) === String(meId)) {
+          apiFetch(`/messages/${msg.id || msg._id}/read`, { method: 'POST' }).catch(() => {});
+        }
       }
-    } catch (e) { /* keep the current view */ }
+      refreshConversations();
+    });
+
+    state.socket.on('message:read', ({ messageId }) => {
+      const m = state.messages.find(x => String(x.id || x._id) === String(messageId));
+      if (m) { m.isRead = true; renderThread(); }
+    });
+
+    state.socket.on('disconnect', () => console.log('🔌 Social Hub socket disconnected'));
   }
 
   /* ================================================================
@@ -237,6 +246,7 @@
      ================================================================ */
   async function openConversation(otherId) {
     if (!otherId) return;
+    stopLocationWatch();
     state.activeOtherId = otherId;
     state.messages = [];
     state.attachments = [];
@@ -254,6 +264,7 @@
   }
 
   function backToInbox() {
+    stopLocationWatch();
     state.activeOtherId = null;
     state.activeOther = null;
     state.messages = [];
@@ -290,6 +301,21 @@
             if (a.kind === 'image') {
               return `<a href="${esc(a.url)}" target="_blank" rel="noopener"><img class="shub-att-img" src="${esc(a.url)}" alt=""></a>`;
             }
+            if (a.kind === 'location') {
+              const lat = Number(a.meta?.lat);
+              const lng = Number(a.meta?.lng);
+              if (Number.isFinite(lat) && Number.isFinite(lng)) {
+                const mapUrl = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=17/${lat}/${lng}`;
+                const accuracy = Number(a.meta?.accuracy);
+                return `<a class="shub-att-location" href="${esc(mapUrl)}" target="_blank" rel="noopener">
+                  <span class="shub-att-location-icon">📍</span>
+                  <span>
+                    <b>${a.meta?.live === false ? 'Shared location' : 'Live location'}</b>
+                    <small>${lat.toFixed(6)}, ${lng.toFixed(6)}${Number.isFinite(accuracy) ? ` · ±${Math.round(accuracy)} m` : ''}</small>
+                  </span>
+                </a>`;
+              }
+            }
             if (a.kind === 'audio' || a.kind === 'video') {
               const tag = a.kind === 'audio' ? 'audio' : 'video';
               return `<${tag} class="shub-att-${tag}" src="${esc(a.url)}" controls></${tag}>`;
@@ -316,10 +342,8 @@
     const back = $('#shubBackBtn');
     if (back) back.addEventListener('click', backToInbox);
 
-    /* Reset composer */
     renderComposer();
 
-    /* Scroll to bottom */
     const threadEl = $('#shubThread');
     if (threadEl) setTimeout(() => { threadEl.scrollTop = threadEl.scrollHeight; }, 40);
   }
@@ -328,11 +352,9 @@
      COMPOSER
      ================================================================ */
   function renderComposer() {
-    /* Hide the "targets" area (broadcast) — this is 1-to-1 now */
     const targetsRow = $('.shub-targets-row');
     if (targetsRow) targetsRow.style.display = state.activeOtherId ? '' : 'none';
 
-    /* Hide the target chips list */
     const targets = $('#shubTargetChips');
     if (targets) {
       if (state.activeOtherId) {
@@ -342,24 +364,24 @@
       }
     }
 
-    /* Attachments row */
     const attRow = $('#shubAttachRow');
     if (attRow) {
       attRow.innerHTML = state.attachments.map((a, i) => `
         <div class="shub-attach">
           ${a.kind === 'image'
             ? `<img class="shub-attach-thumb" src="${esc(a.url)}" alt="">`
-            : `<span class="shub-attach-ico">${a.kind === 'audio' ? '🎵' : a.kind === 'video' ? '🎬' : '📎'}</span>`}
+            : `<span class="shub-attach-ico">${a.kind === 'audio' ? '🎵' : a.kind === 'video' ? '🎬' : a.kind === 'location' ? '📍' : '📎'}</span>`}
           <div class="shub-attach-meta">
-            <b>${esc(a.name)}</b>
-            <small>${fmtBytes(a.size)}</small>
+            <b>${esc(a.name || (a.kind === 'location' ? 'Live location' : 'Attachment'))}</b>
+            <small>${a.kind === 'location'
+              ? `${Number(a.meta?.lat).toFixed(6)}, ${Number(a.meta?.lng).toFixed(6)}`
+              : fmtBytes(a.size)}</small>
           </div>
           <button class="shub-attach-x" data-shub-att="${i}" title="Remove">✕</button>
         </div>
       `).join('');
     }
 
-    /* Char counter + send button state */
     const ta = $('#shubComposerInput');
     const sendBtn = $('#shubSendBtn');
     if (ta && sendBtn) {
@@ -383,20 +405,20 @@
     if (sendBtn) { sendBtn.disabled = true; sendBtn.classList.add('sending'); }
 
     try {
+      stopLocationWatch();
+      const attachments = state.attachments.map(a => a.kind === 'location'
+        ? { ...a, meta: { ...a.meta, live: false } }
+        : a);
       await apiFetch(`/messages/${state.activeOtherId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text,
-          attachments: state.attachments
-        })
+        body: JSON.stringify({ text, attachments })
       });
 
       ta.value = '';
       ta.style.height = 'auto';
       state.attachments = [];
 
-      /* Reload thread so we get the persisted message (with read status, ids) */
       const r = await apiFetch(`/messages/${state.activeOtherId}`);
       state.messages = r.messages;
       renderThread();
@@ -425,7 +447,15 @@
     renderUploadProgress();
 
     try {
-      const data = await window.API.messages.upload(file);
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch(`${API_BASE}/messages/upload`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: fd
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.message || 'Upload failed');
 
       state.attachments.push(data.attachment);
       renderComposer();
@@ -530,7 +560,6 @@
      ================================================================ */
   function setOpen(v) {
     state.open = v;
-    if (!v && state.pollTimer) connectSocket();   // slow down to the badge-only poll
     const panel = $('#shubPanel');
     const fab = $('#shubFab');
     if (panel) {
@@ -594,7 +623,6 @@
       });
     });
 
-    /* Composer input — send button state + Enter */
     const ta = $('#shubComposerInput');
     if (ta) {
       ta.addEventListener('input', () => {
@@ -622,22 +650,21 @@
       });
     }
 
-    /* Send button */
     const sendBtn = $('#shubSendBtn');
     if (sendBtn) sendBtn.addEventListener('click', sendMessage);
 
-    /* Attachments row — remove chip */
     const attRow = $('#shubAttachRow');
     if (attRow) {
       attRow.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-shub-att]');
         if (!btn) return;
+        const removed = state.attachments[Number(btn.dataset.shubAtt)];
         state.attachments.splice(Number(btn.dataset.shubAtt), 1);
+        if (removed?.kind === 'location') stopLocationWatch();
         renderComposer();
       });
     }
 
-    /* Composer drag & drop */
     const composer = $('#shubComposer');
     if (composer) {
       ['dragover', 'drop'].forEach(ev => {
@@ -651,7 +678,6 @@
       });
     }
 
-    /* File input (toolbar) */
     const fileInput = $('#shubFileInput');
     if (fileInput) {
       fileInput.addEventListener('change', (e) => {
@@ -660,7 +686,6 @@
       });
     }
 
-    /* Toolbar buttons */
     if (composer) {
       composer.addEventListener('click', (e) => {
         const tool = e.target.closest('[data-shub-tool]');
@@ -675,6 +700,8 @@
           startVoiceRecorder();
         } else if (kind === 'emoji') {
           toggleEmoji();
+        } else if (kind === 'location') {
+          startLiveLocation();
         } else if (kind === 'gif') {
           fileInput?.click();
         } else {
@@ -683,12 +710,10 @@
       });
     }
 
-    /* Escape */
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && state.open) setOpen(false);
     });
 
-    /* Click outside (desktop) */
     document.addEventListener('click', (e) => {
       if (!state.open) return;
       if (window.innerWidth < 600) return;
@@ -698,18 +723,92 @@
       setOpen(false);
     });
 
-    /* Refresh on login */
-    window.addEventListener('zbs:login', () => {
-      connectSocket();
+    document.addEventListener('zbs:login', () => {
+      if (state.open) connectSocket();
       refreshConversations();
     });
-    window.addEventListener('zbs:logout', () => {
-      stopPolling();
-      state.conversations = []; state.messages = []; state.unread = 0;
-      state.activeOtherId = null; state.activeOther = null;
-      renderMeta();
-      if (state.open) setOpen(true);   // shows the sign-in prompt
-    });
+  }
+
+  /* ================================================================
+     LIVE LOCATION
+     ================================================================ */
+  function stopLocationWatch() {
+    if (state.locationWatchId !== null && navigator.geolocation) {
+      navigator.geolocation.clearWatch(state.locationWatchId);
+    }
+    if (state.locationTimeoutId !== null) {
+      clearTimeout(state.locationTimeoutId);
+    }
+    state.locationWatchId = null;
+    state.locationTimeoutId = null;
+  }
+
+  function startLiveLocation() {
+    if (!state.activeOtherId) {
+      toast('Open a conversation first', 'err');
+      return;
+    }
+    if (!navigator.geolocation) {
+      toast('Live location is not supported by this browser', 'err');
+      return;
+    }
+    if (state.locationWatchId !== null) {
+      stopLocationWatch();
+      toast('Live location tracking stopped', 'info');
+      return;
+    }
+
+    let firstFix = true;
+    state.locationWatchId = navigator.geolocation.watchPosition(
+      (position) => {
+        const lat = Number(position.coords.latitude);
+        const lng = Number(position.coords.longitude);
+        const accuracy = Number(position.coords.accuracy);
+
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+        const attachment = {
+          kind: 'location',
+          url: `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}`,
+          name: 'Live location',
+          mime: 'geo/location',
+          size: 0,
+          meta: {
+            lat, lng, accuracy,
+            updatedAt: new Date(position.timestamp || Date.now()).toISOString(),
+            live: true
+          }
+        };
+
+        const existing = state.attachments.findIndex(a => a.kind === 'location');
+        if (existing >= 0) state.attachments.splice(existing, 1, attachment);
+        else state.attachments.push(attachment);
+
+        renderComposer();
+        if (firstFix) {
+          firstFix = false;
+          toast('Live location ready to send', 'success');
+        }
+      },
+      (error) => {
+        stopLocationWatch();
+        const messages = {
+          1: 'Location permission was denied',
+          2: 'Your location is unavailable',
+          3: 'Location request timed out'
+        };
+        toast(messages[error.code] || 'Could not get your location', 'err');
+      },
+      { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 }
+    );
+
+    state.locationTimeoutId = setTimeout(() => {
+      stopLocationWatch();
+      toast('Live location tracking stopped after 30 minutes', 'info');
+      renderComposer();
+    }, 30 * 60 * 1000);
+
+    toast('Requesting live location...', 'info');
   }
 
   /* ================================================================
@@ -801,7 +900,7 @@
   });
 
   /* ================================================================
-     ACCOUNTS TAB — kept for backwards compat, now shows the current user
+     ACCOUNTS TAB
      ================================================================ */
   function renderAccountsTab() {
     const box = $('#shubAccList');
@@ -829,6 +928,214 @@
   }
 
   /* ================================================================
+     DRAG + RESIZE — hardened (all screens, all states)
+     ================================================================ */
+  function initDragResize() {
+    if (window.__ZBS_SHUB_DRAG__) return;
+    window.__ZBS_SHUB_DRAG__ = true;
+
+    const PANEL_ID = 'shubPanel';
+    const MIN_W = 320, MIN_H = 420;
+    const MOBILE_BP = 600; /* matches social-hub.css */
+    const RESIZE_DIRS = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+
+    const panel = document.getElementById(PANEL_ID);
+    if (!panel) {
+      console.warn('[SocialHub] #shubPanel not found — drag disabled');
+      return;
+    }
+
+    panel.style.position = 'fixed';
+
+    /* ---- Create resize handles if missing ---- */
+    RESIZE_DIRS.forEach(dir => {
+      if (!panel.querySelector(`.shub-resize-${dir}`)) {
+        const h = document.createElement('div');
+        h.className = `shub-resize-handle shub-resize-${dir}`;
+        h.dataset.dir = dir;
+        panel.appendChild(h);
+      }
+    });
+
+    /* ---- Find drag handle (robust selector fallback) ---- */
+    const handle =
+      panel.querySelector('.shub-head') ||
+      panel.querySelector('.shub-header') ||
+      panel.querySelector('header');
+    if (!handle) {
+      console.warn('[SocialHub] drag handle (.shub-head) not found — drag disabled');
+      return;
+    }
+    handle.style.cursor = 'grab';
+    handle.style.touchAction = 'none';
+
+    /* ---- Helpers ---- */
+    function getRect() { return panel.getBoundingClientRect(); }
+
+    function clamp(left, top) {
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const pw = panel.offsetWidth;
+      const ph = panel.offsetHeight;
+      return {
+        left: Math.max(0, Math.min(left, vw - pw)),
+        top:  Math.max(0, Math.min(top,  vh - ph))
+      };
+    }
+
+    function setPos(left, top) {
+      const c = clamp(left, top);
+      panel.style.left   = c.left + 'px';
+      panel.style.top    = c.top  + 'px';
+      panel.style.bottom = 'auto';
+      panel.style.right  = 'auto';
+    }
+
+    /* ---- Initialize left/top from current rect (fixes first-drag jump) ---- */
+    function initPosition() {
+      const r = getRect();
+      if (panel.style.left === '' || panel.style.top === '') {
+        panel.style.left   = r.left + 'px';
+        panel.style.top    = r.top  + 'px';
+        panel.style.bottom = 'auto';
+        panel.style.right  = 'auto';
+      }
+    }
+
+    /* ---- Drag state ---- */
+    let dragging = false;
+    let startX = 0, startY = 0, startLeft = 0, startTop = 0;
+
+    function startDrag(clientX, clientY, target) {
+      if (target.closest('button, input, textarea, select, a, .shub-icon-btn')) return;
+      if (window.innerWidth <= MOBILE_BP) return;
+
+      initPosition();
+      dragging = true;
+      const r = getRect();
+      startX = clientX;
+      startY = clientY;
+      startLeft = r.left;
+      startTop = r.top;
+
+      panel.style.zIndex = '3000';
+      panel.classList.add('dragging');
+      handle.style.cursor = 'grabbing';
+      document.body.style.userSelect = 'none';
+      document.body.style.webkitUserSelect = 'none';
+    }
+
+    function moveDrag(clientX, clientY) {
+      if (!dragging) return;
+      setPos(startLeft + (clientX - startX), startTop + (clientY - startY));
+    }
+
+    function endDrag() {
+      if (!dragging) return;
+      dragging = false;
+      panel.classList.remove('dragging');
+      handle.style.cursor = 'grab';
+      document.body.style.userSelect = '';
+      document.body.style.webkitUserSelect = '';
+    }
+
+    /* ---- Mouse events ---- */
+    handle.addEventListener('mousedown', e => {
+      if (e.button !== 0) return;
+      startDrag(e.clientX, e.clientY, e.target);
+    });
+    window.addEventListener('mousemove', e => {
+      if (dragging) { e.preventDefault(); moveDrag(e.clientX, e.clientY); }
+    });
+    window.addEventListener('mouseup', endDrag);
+
+    /* ---- Touch events (tablet >600px) ---- */
+    handle.addEventListener('touchstart', e => {
+      const t = e.touches[0];
+      if (!t) return;
+      startDrag(t.clientX, t.clientY, e.target);
+    }, { passive: false });
+    window.addEventListener('touchmove', e => {
+      if (!dragging) return;
+      const t = e.touches[0];
+      if (!t) return;
+      e.preventDefault();
+      moveDrag(t.clientX, t.clientY);
+    }, { passive: false });
+    window.addEventListener('touchend', endDrag);
+    window.addEventListener('touchcancel', endDrag);
+
+    /* ---- Resize state ---- */
+    let resizing = false;
+    let rStartX = 0, rStartY = 0, rStartW = 0, rStartH = 0, rStartL = 0, rStartT = 0, rDir = '';
+
+    panel.addEventListener('mousedown', e => {
+      const h = e.target.closest('.shub-resize-handle');
+      if (!h || window.innerWidth <= MOBILE_BP) return;
+      e.preventDefault();
+      e.stopPropagation();
+      initPosition();
+      resizing = true;
+      rDir = h.dataset.dir;
+      const r = getRect();
+      rStartX = e.clientX; rStartY = e.clientY;
+      rStartW = r.width;   rStartH = r.height;
+      rStartL = r.left;    rStartT = r.top;
+      panel.style.zIndex = '3000';
+      panel.classList.add('resizing');
+      document.body.style.userSelect = 'none';
+    });
+
+    window.addEventListener('mousemove', e => {
+      if (!resizing) return;
+      e.preventDefault();
+      const dx = e.clientX - rStartX;
+      const dy = e.clientY - rStartY;
+      let w = rStartW, h = rStartH, l = rStartL, t = rStartT;
+
+      if (rDir.includes('e')) w = Math.max(MIN_W, rStartW + dx);
+      if (rDir.includes('w')) { w = Math.max(MIN_W, rStartW - dx); l = rStartL + (rStartW - w); }
+      if (rDir.includes('s')) h = Math.max(MIN_H, rStartH + dy);
+      if (rDir.includes('n')) { h = Math.max(MIN_H, rStartH - dy); t = rStartT + (rStartH - h); }
+
+      panel.style.width  = w + 'px';
+      panel.style.height = h + 'px';
+      panel.style.left   = l + 'px';
+      panel.style.top    = t + 'px';
+      panel.style.bottom = 'auto';
+      panel.style.right  = 'auto';
+    });
+
+    window.addEventListener('mouseup', () => {
+      if (!resizing) return;
+      resizing = false;
+      panel.classList.remove('resizing');
+      document.body.style.userSelect = '';
+    });
+
+    /* ---- Re-clamp on open / resize / orientation ---- */
+    function reclamp() {
+      if (!panel.classList.contains('open')) return;
+      const r = getRect();
+      setPos(r.left, r.top);
+    }
+    window.addEventListener('resize', reclamp);
+    window.addEventListener('orientationchange', () => setTimeout(reclamp, 100));
+
+    const observer = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        if (m.attributeName === 'class' && panel.classList.contains('open')) {
+          panel.style.zIndex = '';
+          setTimeout(reclamp, 0);
+        }
+      }
+    });
+    observer.observe(panel, { attributes: true, attributeFilter: ['class'] });
+
+    console.log('✅ Social Hub drag + resize ready (handle:', handle.className, ')');
+  }
+
+  /* ================================================================
      BOOT
      ================================================================ */
   function boot() {
@@ -838,8 +1145,8 @@
     }
 
     bindEvents();
+    initDragResize();
 
-    /* Listen for record stop button */
     document.addEventListener('click', (e) => {
       if (e.target.closest('#shubRecStop')) stopVoiceRecorder();
     });
